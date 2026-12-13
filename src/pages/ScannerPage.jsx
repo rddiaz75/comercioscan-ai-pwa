@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppShell from '../components/AppShell';
+import DocumentCropModal from '../components/DocumentCropModal';
 import { SAMPLE_IMAGES, useApp } from '../context/AppContext';
 import { parseDocumentFields, processPdfFile, runOcrOnImage } from '../utils/ocrEngine';
 
@@ -28,6 +29,7 @@ export default function ScannerPage() {
   const [scanToast, setScanToast] = useState('');
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState('');
+  const [cropQueue, setCropQueue] = useState([]); // [{ imageSrc, fileName }]
 
   const docs = activeFolder.documents || [];
 
@@ -161,7 +163,7 @@ export default function ScannerPage() {
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
     stopCamera();
-    await processImageWithOcr(dataUrl, `camara_${Date.now()}.jpg`);
+    setCropQueue((prev) => [...prev, { imageSrc: dataUrl, fileName: `camara_${Date.now()}.jpg` }]);
   };
 
   const readFileAsDataUrl = (file) =>
@@ -222,7 +224,7 @@ export default function ScannerPage() {
       } else {
         const dataUrl = await readFileAsDataUrl(file);
         if (dataUrl) {
-          await processImageWithOcr(dataUrl, file.name);
+          setCropQueue((prev) => [...prev, { imageSrc: dataUrl, fileName: file.name }]);
         }
       }
     }
@@ -717,13 +719,71 @@ export default function ScannerPage() {
                       <span>Extraído</span>
                     </span>
                   </header>
-                  <dl className="grid grid-cols-1 gap-md pt-sm border-t border-outline-variant">
+                  <dl className="grid grid-cols-2 sm:grid-cols-3 gap-md pt-sm border-t border-outline-variant">
                     <div>
                       <dt className="font-label text-label-sm text-on-surface-variant">
-                        Representante / Cédula
+                        Número de Cédula
                       </dt>
                       <dd className="font-mono text-mono-md text-on-surface font-medium">
-                        {activeFolder.formData.cedula}
+                        {activeFolder.formData.cedula || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="font-label text-label-sm text-on-surface-variant">Nombres</dt>
+                      <dd className="font-body text-body-md text-on-surface font-medium">
+                        {activeFolder.formData.nombres || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="font-label text-label-sm text-on-surface-variant">Apellidos</dt>
+                      <dd className="font-body text-body-md text-on-surface font-medium">
+                        {activeFolder.formData.apellidos || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="font-label text-label-sm text-on-surface-variant">
+                        Nacionalidad
+                      </dt>
+                      <dd className="font-body text-body-md text-on-surface">
+                        {activeFolder.formData.nacionalidad || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="font-label text-label-sm text-on-surface-variant">
+                        Fecha de Nacimiento
+                      </dt>
+                      <dd className="font-mono text-mono-md text-on-surface tabular-nums">
+                        {activeFolder.formData.fechaNacimiento || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="font-label text-label-sm text-on-surface-variant">Edad</dt>
+                      <dd className="font-mono text-mono-md text-on-surface tabular-nums">
+                        {activeFolder.formData.edad || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="font-label text-label-sm text-on-surface-variant">
+                        Estado Civil
+                      </dt>
+                      <dd className="font-body text-body-md text-on-surface">
+                        {activeFolder.formData.estadoCivil || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="font-label text-label-sm text-on-surface-variant">
+                        Fecha de Expedición
+                      </dt>
+                      <dd className="font-mono text-mono-md text-on-surface tabular-nums">
+                        {activeFolder.formData.fechaExpedicion || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="font-label text-label-sm text-on-surface-variant">
+                        Fecha de Vencimiento
+                      </dt>
+                      <dd className="font-mono text-mono-md text-on-surface tabular-nums">
+                        {activeFolder.formData.fechaVencimiento || '—'}
                       </dd>
                     </div>
                   </dl>
@@ -969,6 +1029,19 @@ export default function ScannerPage() {
           </span>
         </button>
       </div>
+      {/* Modal de recorte de documento */}
+      {cropQueue.length > 0 && (
+        <DocumentCropModal
+          imageSrc={cropQueue[0].imageSrc}
+          fileName={cropQueue[0].fileName}
+          onCancel={() => setCropQueue((prev) => prev.slice(1))}
+          onConfirm={async (croppedDataUrl) => {
+            const current = cropQueue[0];
+            setCropQueue((prev) => prev.slice(1));
+            await processImageWithOcr(croppedDataUrl, current.fileName);
+          }}
+        />
+      )}
     </AppShell>
   );
 }

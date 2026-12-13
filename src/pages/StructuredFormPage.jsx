@@ -145,14 +145,72 @@ export default function StructuredFormPage() {
           <FormFieldRow
             id="field-cedula"
             label="Cédula de Identidad"
-            value={activeFolder.formData.cedula}
+            value={activeFolder.formData.cedula || ''}
             mono
             onChange={(val) => updateActiveForm('cedula', val)}
           />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
+            <FormFieldRow
+              id="field-nombres"
+              label="Nombres"
+              value={activeFolder.formData.nombres || ''}
+              onChange={(val) => updateActiveForm('nombres', val)}
+            />
+            <FormFieldRow
+              id="field-apellidos"
+              label="Apellidos"
+              value={activeFolder.formData.apellidos || ''}
+              onChange={(val) => updateActiveForm('apellidos', val)}
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-md">
+            <FormFieldRow
+              id="field-nacionalidad"
+              label="Nacionalidad"
+              value={activeFolder.formData.nacionalidad || ''}
+              onChange={(val) => updateActiveForm('nacionalidad', val)}
+            />
+            <FormFieldRow
+              id="field-fnac"
+              label="Fecha de Nacimiento"
+              value={activeFolder.formData.fechaNacimiento || ''}
+              mono
+              onChange={(val) => updateActiveForm('fechaNacimiento', val)}
+            />
+            <FormFieldRow
+              id="field-edad"
+              label="Edad Calculada"
+              value={activeFolder.formData.edad || ''}
+              mono
+              onChange={(val) => updateActiveForm('edad', val)}
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-md">
+            <FormFieldRow
+              id="field-estcivil"
+              label="Estado Civil"
+              value={activeFolder.formData.estadoCivil || ''}
+              onChange={(val) => updateActiveForm('estadoCivil', val)}
+            />
+            <FormFieldRow
+              id="field-fexp"
+              label="Fecha de Expedición"
+              value={activeFolder.formData.fechaExpedicion || ''}
+              mono
+              onChange={(val) => updateActiveForm('fechaExpedicion', val)}
+            />
+            <FormFieldRow
+              id="field-fven"
+              label="Fecha de Vencimiento"
+              value={activeFolder.formData.fechaVencimiento || ''}
+              mono
+              onChange={(val) => updateActiveForm('fechaVencimiento', val)}
+            />
+          </div>
           <FormFieldRow
             id="field-rif"
             label="Número de RIF"
-            value={activeFolder.formData.rif}
+            value={activeFolder.formData.rif || ''}
             mono
             onChange={(val) => updateActiveForm('rif', val)}
           />

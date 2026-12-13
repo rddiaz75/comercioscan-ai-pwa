@@ -104,10 +104,55 @@ export async function processPdfFile(file, onProgress) {
   };
 }
 
+function parseDateParts(dateStr) {
+  const m = dateStr.match(/(\d{2})[/\-.](\d{2})[/\-.](\d{4})/);
+  if (!m) return null;
+  const day = Number(m[1]);
+  const month = Number(m[2]);
+  const year = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return { day, month, year, formatted: `${m[1]}/${m[2]}/${m[3]}` };
+}
+
+function calculateAgeFromDate(dateStr) {
+  const parts = parseDateParts(dateStr);
+  if (!parts) return null;
+  const today = new Date();
+  let age = today.getFullYear() - parts.year;
+  const mDiff = today.getMonth() + 1 - parts.month;
+  if (mDiff < 0 || (mDiff === 0 && today.getDate() < parts.day)) {
+    age--;
+  }
+  if (age < 0 || age > 120) return null;
+  return `${age} años`;
+}
+
+function extractLabeledLineValue(lines, labelRegex) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const match = line.match(labelRegex);
+    if (match) {
+      const after = line.replace(labelRegex, '').replace(/^[:.\-\s]+/, '').trim();
+      if (after.length >= 2 && !/^(apellidos|nombres|fecha|estado|nacionalidad)/i.test(after)) {
+        return after;
+      }
+      if (lines[i + 1] && lines[i + 1].trim().length >= 2) {
+        return lines[i + 1].trim();
+      }
+    }
+  }
+  return null;
+}
+
 export function parseDocumentFields(rawText, fileName = '') {
   const text = rawText || '';
   const lowerText = text.toLowerCase();
   const lowerName = fileName.toLowerCase();
+
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 1);
 
   // 1. RIF: J-40891234-5 / V-12345678-9 / G-20000000-1
   const rifMatch = text.match(/\b([JVEGP])[-\s]?(\d{8})[-\s]?(\d)\b/i);
@@ -117,7 +162,7 @@ export function parseDocumentFields(rawText, fileName = '') {
 
   // 2. Cédula / DNI / ID
   const cedMatch =
-    text.match(/\b([VE])[-\s]?(\d{1,2}\.?\d{3}\.?\d{3})\b/i) ||
+    text.match(/\b([VE])[-\s.]?(\d{1,2}\.?\d{3}\.?\d{3})\b/i) ||
     text.match(/(?:c[eé]dula|c\.?i\.?|identidad|dni|documento)[:\s#]*([VE]?[-\s]?\d[\d.]{5,10})/i);
   let cedula = null;
   if (cedMatch) {
@@ -127,6 +172,67 @@ export function parseDocumentFields(rawText, fileName = '') {
       cedula = cedMatch[1].replace(/\s+/g, '');
     }
   }
+
+  // 2b. Datos detallados de Cédula de Identidad
+  const nombres = extractLabeledLineValue(lines, /\b(?:nombres?)\b/i);
+  const apellidos = extractLabeledLineValue(lines, /\b(?:apellidos?)\b/i);
+
+  let nacionalidad = null;
+  if (/\bvenezolan[oa]\b/i.test(text) || (cedula && /^V/i.test(cedula))) {
+    nacionalidad = 'Venezolana';
+  } else if (/\bextranjer[oa]\b/i.test(text) || (cedula && /^E/i.test(cedula))) {
+    nacionalidad = 'Extranjera';
+  } else {
+    const nacVal = extractLabeledLineValue(lines, /\bnacionalidad\b/i);
+    if (nacVal) nacionalidad = nacVal;
+  }
+
+  let estadoCivil = null;
+  const estMatch = text.match(/\b(solter[oa]|casad[oa]|divorciad[oa]|viud[oa]|concubin[oa])\b/i);
+  if (estMatch) {
+    const w = estMatch[1].toLowerCase();
+    estadoCivil = w.charAt(0).toUpperCase() + w.slice(1);
+  } else {
+    const estLine = extractLabeledLineValue(lines, /\bestado\s*civil\b/i);
+    if (estLine) estadoCivil = estLine;
+  }
+
+  // Fechas en el texto (DD/MM/YYYY o DD-MM-YYYY)
+  const dateRegexGlobal = /\b(\d{2}[/\-.]\d{2}[/\-.]\d{4})\b/g;
+  const allDates = [...text.matchAll(dateRegexGlobal)]
+    .map((m) => parseDateParts(m[1]))
+    .filter(Boolean)
+    .sort((a, b) => a.year - b.year || a.month - b.month || a.day - b.day);
+
+  const nacLabelMatch = text.match(
+    /(?:f\.?\s*nac|fecha\s*(?:de)?\s*nacimiento|nacimiento)[:\s]*(\d{2}[/\-.]\d{2}[/\-.]\d{4})/i
+  );
+  const expLabelMatch = text.match(
+    /(?:f\.?\s*exp|fecha\s*(?:de)?\s*expedici[oó]n|expedici[oó]n)[:\s]*(\d{2}[/\-.]\d{2}[/\-.]\d{4})/i
+  );
+  const venLabelMatch = text.match(
+    /(?:f\.?\s*ven|fecha\s*(?:de)?\s*vencimiento|vencimiento|vence)[:\s]*(\d{2}[/\-.]\d{2}[/\-.]\d{4})/i
+  );
+
+  let fechaNacimiento = nacLabelMatch
+    ? parseDateParts(nacLabelMatch[1])?.formatted
+    : allDates.length >= 1 && allDates[0].year < 2012
+      ? allDates[0].formatted
+      : null;
+
+  let fechaExpedicion = expLabelMatch
+    ? parseDateParts(expLabelMatch[1])?.formatted
+    : allDates.length >= 3
+      ? allDates[1].formatted
+      : null;
+
+  let fechaVencimiento = venLabelMatch
+    ? parseDateParts(venLabelMatch[1])?.formatted
+    : allDates.length >= 2
+      ? allDates[allDates.length - 1].formatted
+      : null;
+
+  const edad = fechaNacimiento ? calculateAgeFromDate(fechaNacimiento) : null;
 
   // 3. Correo electrónico
   const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
@@ -152,11 +258,6 @@ export function parseDocumentFields(rawText, fileName = '') {
   }
 
   // 6. Razón Social / Empresa / Nombre
-  const lines = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 3);
-
   const razonLine = lines.find((l) =>
     /\b(C\.?A\.?|S\.?A\.?|S\.?R\.?L\.?|LLC|INC|COMPANIA|DISTRIBUIDORA|INVERSIONES|COMERCIAL|EMPRESA)\b/i.test(l)
   );
@@ -174,16 +275,30 @@ export function parseDocumentFields(rawText, fileName = '') {
     type = 'pago';
   } else if (acta || /acta|mercantil|notar[ií]a|estatutos/i.test(lowerText) || /acta|reg/.test(lowerName)) {
     type = 'acta';
-  } else if ((cedula && !rif) || /c[eé]dula|identidad|nacionalidad|rep[uú]blica|apellidos|nombres/i.test(lowerText) || /ced|id/.test(lowerName)) {
+  } else if (
+    (cedula && !rif) ||
+    nombres ||
+    apellidos ||
+    /c[eé]dula|identidad|nacionalidad|rep[uú]blica|apellidos|nombres/i.test(lowerText) ||
+    /ced|id/.test(lowerName)
+  ) {
     type = 'cedula';
   } else if (rif || razon || /seniat|rif|contribuyente|fiscal/i.test(lowerText) || /rif/.test(lowerName)) {
     type = 'rif';
   }
 
   const extractedFields = {};
+  if (cedula) extractedFields.cedula = cedula;
+  if (nombres) extractedFields.nombres = nombres;
+  if (apellidos) extractedFields.apellidos = apellidos;
+  if (nacionalidad) extractedFields.nacionalidad = nacionalidad;
+  if (fechaNacimiento) extractedFields.fechaNacimiento = fechaNacimiento;
+  if (edad) extractedFields.edad = edad;
+  if (estadoCivil) extractedFields.estadoCivil = estadoCivil;
+  if (fechaExpedicion) extractedFields.fechaExpedicion = fechaExpedicion;
+  if (fechaVencimiento) extractedFields.fechaVencimiento = fechaVencimiento;
   if (rif) extractedFields.rif = rif;
   if (razon) extractedFields.razon = razon;
-  if (cedula) extractedFields.cedula = cedula;
   if (acta) extractedFields.acta = acta;
   if (telefono) extractedFields.telefono = telefono;
   if (correo) extractedFields.correo = correo;
