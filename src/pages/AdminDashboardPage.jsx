@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { SAMPLE_IMAGES, useApp } from '../context/AppContext';
+import ThemeToggle from '../components/ThemeToggle';
 
 const PIN_POSITIONS = [
   'top-xl left-xl',
@@ -77,6 +78,10 @@ export default function AdminDashboardPage() {
         </nav>
 
         <div className="p-md border-t border-outline-variant/30 flex flex-col gap-sm">
+          <div className="flex items-center justify-between gap-sm">
+            <span className="font-label text-label-sm text-secondary-container">Apariencia</span>
+            <ThemeToggle variant="header" />
+          </div>
           <select
             aria-label="Cambiar rol"
             value="admin"
@@ -126,8 +131,10 @@ export default function AdminDashboardPage() {
             <p className="font-body text-body-sm text-secondary-container">Panel Administrador</p>
           </div>
         </div>
-        <select
-          aria-label="Cambiar rol móvil"
+        <div className="flex items-center gap-sm">
+          <ThemeToggle variant="header" />
+          <select
+            aria-label="Cambiar rol móvil"
           value="admin"
           onChange={handleRoleSwitch}
           className="px-sm py-xs rounded bg-surface-container-lowest/10 border border-outline-variant/30 text-on-secondary font-label text-label-sm"
@@ -145,6 +152,7 @@ export default function AdminDashboardPage() {
             Salir
           </option>
         </select>
+        </div>
       </header>
 
       {/* Main Content */}

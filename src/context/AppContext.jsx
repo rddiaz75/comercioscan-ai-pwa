@@ -149,6 +149,7 @@ const INITIAL_API_LOGS = [
 ];
 
 const DEFAULT_STATE = {
+  theme: 'light',
   user: {
     authenticated: false,
     name: 'Carlos Eduardo Mendoza',
@@ -182,6 +183,39 @@ export function AppProvider({ children }) {
     }
     return DEFAULT_STATE;
   });
+
+  const [themeTransition, setThemeTransition] = useState({
+    active: false,
+    targetTheme: 'light',
+    key: 0,
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (state.theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [state.theme]);
+
+  const toggleTheme = () => {
+    if (themeTransition.active) return;
+    const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
+    setThemeTransition((prev) => ({
+      active: true,
+      targetTheme: nextTheme,
+      key: prev.key + 1,
+    }));
+
+    setTimeout(() => {
+      setState((prev) => ({ ...prev, theme: nextTheme }));
+    }, 650);
+
+    setTimeout(() => {
+      setThemeTransition((prev) => ({ ...prev, active: false }));
+    }, 1800);
+  };
 
   useEffect(() => {
     try {
@@ -431,6 +465,8 @@ export function AppProvider({ children }) {
       value={{
         state,
         activeFolder,
+        themeTransition,
+        toggleTheme,
         login,
         logout,
         switchRole,

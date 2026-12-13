@@ -2,6 +2,84 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --color-primary: 29 78 216;
+  --color-on-primary: 255 255 255;
+  --color-primary-container: 239 246 255;
+  --color-on-primary-container: 30 58 138;
+  --color-secondary: 30 41 59;
+  --color-on-secondary: 255 255 255;
+  --color-secondary-container: 226 232 240;
+  --color-on-secondary-container: 15 23 42;
+  --color-tertiary: 4 120 87;
+  --color-on-tertiary: 255 255 255;
+  --color-tertiary-container: 236 253 245;
+  --color-on-tertiary-container: 6 95 70;
+  --color-warning: 180 83 9;
+  --color-on-warning: 255 255 255;
+  --color-warning-container: 254 243 199;
+  --color-on-warning-container: 120 53 15;
+  --color-error: 185 28 28;
+  --color-on-error: 255 255 255;
+  --color-error-container: 254 226 226;
+  --color-on-error-container: 127 29 29;
+  --color-background: 248 250 252;
+  --color-on-background: 15 23 42;
+  --color-surface: 248 250 252;
+  --color-surface-container-lowest: 255 255 255;
+  --color-surface-container-low: 241 245 249;
+  --color-surface-container: 226 232 240;
+  --color-surface-container-high: 203 213 225;
+  --color-on-surface: 15 23 42;
+  --color-on-surface-variant: 71 85 105;
+  --color-outline: 100 116 139;
+  --color-outline-variant: 203 213 225;
+  --color-inverse-surface: 15 23 42;
+  --color-inverse-on-surface: 248 250 252;
+  --color-scrim: 15 23 42;
+}
+
+.dark {
+  --color-primary: 59 130 246;
+  --color-on-primary: 255 255 255;
+  --color-primary-container: 30 58 138;
+  --color-on-primary-container: 219 234 254;
+  --color-secondary: 15 23 42;
+  --color-on-secondary: 248 250 252;
+  --color-secondary-container: 51 65 85;
+  --color-on-secondary-container: 241 245 249;
+  --color-tertiary: 16 185 129;
+  --color-on-tertiary: 6 78 59;
+  --color-tertiary-container: 6 78 59;
+  --color-on-tertiary-container: 167 243 208;
+  --color-warning: 245 158 11;
+  --color-on-warning: 120 53 15;
+  --color-warning-container: 120 53 15;
+  --color-on-warning-container: 254 243 199;
+  --color-error: 239 68 68;
+  --color-on-error: 255 255 255;
+  --color-error-container: 127 29 29;
+  --color-on-error-container: 254 202 202;
+  --color-background: 11 17 32;
+  --color-on-background: 241 245 249;
+  --color-surface: 11 17 32;
+  --color-surface-container-lowest: 17 24 39;
+  --color-surface-container-low: 30 41 59;
+  --color-surface-container: 51 65 85;
+  --color-surface-container-high: 71 85 105;
+  --color-on-surface: 241 245 249;
+  --color-on-surface-variant: 148 163 184;
+  --color-outline: 148 163 184;
+  --color-outline-variant: 51 65 85;
+  --color-inverse-surface: 248 250 252;
+  --color-inverse-on-surface: 15 23 42;
+  --color-scrim: 2 6 23;
+}
+
+body {
+  transition: background-color 800ms ease, color 800ms ease;
+}
+
 .material-symbols-outlined {
   display: inline-block;
   width: 1em;
@@ -32,4 +110,23 @@ details summary::-webkit-details-marker {
 
 .animate-scan-line {
   animation: scan-line 2.2s ease-in-out infinite;
+}
+
+@keyframes theme-radial-expand {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.95;
+  }
+  65% {
+    transform: translate(-50%, -50%) scale(2.8);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(4.2);
+    opacity: 0;
+  }
+}
+
+.animate-theme-radial {
+  animation: theme-radial-expand 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }

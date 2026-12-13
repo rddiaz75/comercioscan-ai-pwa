@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import ThemeToggle from '../components/ThemeToggle';
 
 export default function DevConsolePage() {
   const navigate = useNavigate();
@@ -83,6 +84,10 @@ export default function DevConsolePage() {
         </nav>
 
         <div className="p-md border-t border-outline-variant/30 flex flex-col gap-sm">
+          <div className="flex items-center justify-between gap-sm">
+            <span className="font-label text-label-sm text-secondary-container">Apariencia</span>
+            <ThemeToggle variant="header" />
+          </div>
           <select
             aria-label="Cambiar rol"
             value="dev"
@@ -130,8 +135,10 @@ export default function DevConsolePage() {
             <p className="font-body text-body-sm text-secondary-container">Consola Desarrollador</p>
           </div>
         </div>
-        <select
-          aria-label="Cambiar rol móvil"
+        <div className="flex items-center gap-sm">
+          <ThemeToggle variant="header" />
+          <select
+            aria-label="Cambiar rol móvil"
           value="dev"
           onChange={handleRoleSwitch}
           className="px-sm py-xs rounded bg-surface-container-lowest/10 border border-outline-variant/30 text-on-secondary font-label text-label-sm"
@@ -149,6 +156,7 @@ export default function DevConsolePage() {
             Salir
           </option>
         </select>
+        </div>
       </header>
 
       {/* Main Content */}

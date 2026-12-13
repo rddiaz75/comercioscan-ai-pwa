@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import ThemeToggle from './ThemeToggle';
 
 export default function AppShell({ subtitle, backTo, children }) {
   const location = useLocation();
@@ -69,6 +70,8 @@ export default function AppShell({ subtitle, backTo, children }) {
               <span className="inline-block w-sm h-sm rounded-full bg-tertiary" aria-hidden="true" />
               <span className="tabular-nums">GPS Activo</span>
             </span>
+
+            <ThemeToggle variant="header" />
 
             {/* Selector rápido de vista / rol */}
             <select
