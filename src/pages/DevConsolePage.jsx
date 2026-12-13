@@ -10,7 +10,7 @@ export default function DevConsolePage() {
   const {
     state,
     addSchemaField,
-    toggleSchemaFieldRequired,
+    toggleSchemaFieldEnabled,
     setOcrThreshold,
     togglePermission,
     switchRole,
@@ -194,42 +194,69 @@ export default function DevConsolePage() {
             className="lg:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm"
           >
             <header className="flex items-center justify-between gap-md pb-sm border-b border-outline-variant">
-              <h2 className="font-title text-title-md text-on-surface">
-                Constructor Dinámico del Formulario
-              </h2>
-              <span className="font-mono text-label-sm text-on-surface-variant">schema_v2.json</span>
+              <div>
+                <h2 className="font-title text-title-md text-on-surface">
+                  Constructor Dinámico del Formulario
+                </h2>
+                <p className="font-body text-body-sm text-on-surface-variant">
+                  Habilita o deshabilita cada campo; los deshabilitados se ocultan en Escáner y
+                  Formulario.
+                </p>
+              </div>
+              <span className="font-mono text-label-sm text-on-surface-variant shrink-0">
+                {state.schemaFields.filter((f) => f.enabled !== false).length}/
+                {state.schemaFields.length} activos
+              </span>
             </header>
 
-            <ul className="flex flex-col gap-sm">
-              {state.schemaFields.map((field) => (
-                <li
-                  key={field.id}
-                  className="p-md rounded bg-surface-container-low border border-outline-variant flex items-center justify-between gap-md"
-                >
-                  <div className="min-w-0">
-                    <p className="font-label text-label-md text-on-surface">{field.name}</p>
-                    <p className="font-mono text-body-sm text-on-surface-variant">{field.meta}</p>
-                  </div>
-                  <div className="flex items-center gap-sm shrink-0">
-                    <span
-                      className={`px-sm py-xs rounded-full font-label text-label-sm ${
-                        field.badgeType === 'primary'
-                          ? 'bg-primary-container text-on-primary-container'
-                          : 'bg-tertiary-container text-on-tertiary-container'
-                      }`}
-                    >
-                      {field.badge}
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={field.required}
-                      onChange={() => toggleSchemaFieldRequired(field.id)}
-                      aria-label={`Campo requerido ${field.name}`}
-                      className="rounded border-outline-variant text-primary focus:ring-primary"
-                    />
-                  </div>
-                </li>
-              ))}
+            <ul className="flex flex-col gap-sm max-h-[460px] overflow-y-auto pr-xs">
+              {state.schemaFields.map((field) => {
+                const isEnabled = field.enabled !== false;
+                return (
+                  <li
+                    key={field.id}
+                    className={`p-md rounded border flex items-center justify-between gap-md transition-opacity ${
+                      isEnabled
+                        ? 'bg-surface-container-low border-outline-variant'
+                        : 'bg-surface-container-low/50 border-outline-variant/50 opacity-65'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="font-label text-label-md text-on-surface">
+                        {field.name}{' '}
+                        <span className="font-mono text-body-sm text-on-surface-variant font-normal">
+                          ({field.id})
+                        </span>
+                      </p>
+                      <p className="font-mono text-body-sm text-on-surface-variant">{field.meta}</p>
+                    </div>
+                    <div className="flex items-center gap-sm shrink-0">
+                      <span
+                        className={`hidden sm:inline-flex px-sm py-xs rounded-full font-label text-label-sm ${
+                          field.badgeType === 'primary'
+                            ? 'bg-primary-container text-on-primary-container'
+                            : 'bg-tertiary-container text-on-tertiary-container'
+                        }`}
+                      >
+                        {field.badge}
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isEnabled}
+                        onClick={() => toggleSchemaFieldEnabled(field.id)}
+                        className={`px-sm py-xs rounded-full font-label text-label-sm transition-colors ${
+                          isEnabled
+                            ? 'bg-tertiary text-on-tertiary'
+                            : 'bg-error-container text-on-error-container'
+                        }`}
+                      >
+                        {isEnabled ? 'Habilitado' : 'Deshabilitado'}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           </section>
 

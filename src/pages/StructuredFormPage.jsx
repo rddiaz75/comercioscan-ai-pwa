@@ -84,7 +84,10 @@ function FormFieldRow({ id, label, value, mono = false, type = 'text', onChange 
 
 export default function StructuredFormPage() {
   const navigate = useNavigate();
-  const { activeFolder, updateActiveForm, markFolderPdfReady } = useApp();
+  const { state, activeFolder, updateActiveForm, markFolderPdfReady, isFieldEnabled } = useApp();
+  const customFields = (state.schemaFields || []).filter(
+    (f) => f.group === 'custom' && f.enabled !== false
+  );
 
   const totalPhotos =
     (activeFolder.photos?.fachada?.length || 0) +
@@ -142,91 +145,115 @@ export default function StructuredFormPage() {
         </summary>
 
         <div className="p-lg flex flex-col gap-md">
-          <FormFieldRow
-            id="field-cedula"
-            label="Cédula de Identidad"
-            value={activeFolder.formData.cedula || ''}
-            mono
-            onChange={(val) => updateActiveForm('cedula', val)}
-          />
+          {isFieldEnabled('cedula') && (
+            <FormFieldRow
+              id="field-cedula"
+              label="Cédula de Identidad"
+              value={activeFolder.formData.cedula || ''}
+              mono
+              onChange={(val) => updateActiveForm('cedula', val)}
+            />
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-md">
-            <FormFieldRow
-              id="field-nombres"
-              label="Nombres"
-              value={activeFolder.formData.nombres || ''}
-              onChange={(val) => updateActiveForm('nombres', val)}
-            />
-            <FormFieldRow
-              id="field-apellidos"
-              label="Apellidos"
-              value={activeFolder.formData.apellidos || ''}
-              onChange={(val) => updateActiveForm('apellidos', val)}
-            />
+            {isFieldEnabled('nombres') && (
+              <FormFieldRow
+                id="field-nombres"
+                label="Nombres"
+                value={activeFolder.formData.nombres || ''}
+                onChange={(val) => updateActiveForm('nombres', val)}
+              />
+            )}
+            {isFieldEnabled('apellidos') && (
+              <FormFieldRow
+                id="field-apellidos"
+                label="Apellidos"
+                value={activeFolder.formData.apellidos || ''}
+                onChange={(val) => updateActiveForm('apellidos', val)}
+              />
+            )}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-md">
-            <FormFieldRow
-              id="field-nacionalidad"
-              label="Nacionalidad"
-              value={activeFolder.formData.nacionalidad || ''}
-              onChange={(val) => updateActiveForm('nacionalidad', val)}
-            />
-            <FormFieldRow
-              id="field-fnac"
-              label="Fecha de Nacimiento"
-              value={activeFolder.formData.fechaNacimiento || ''}
-              mono
-              onChange={(val) => updateActiveForm('fechaNacimiento', val)}
-            />
-            <FormFieldRow
-              id="field-edad"
-              label="Edad Calculada"
-              value={activeFolder.formData.edad || ''}
-              mono
-              onChange={(val) => updateActiveForm('edad', val)}
-            />
+            {isFieldEnabled('nacionalidad') && (
+              <FormFieldRow
+                id="field-nacionalidad"
+                label="Nacionalidad"
+                value={activeFolder.formData.nacionalidad || ''}
+                onChange={(val) => updateActiveForm('nacionalidad', val)}
+              />
+            )}
+            {isFieldEnabled('fechaNacimiento') && (
+              <FormFieldRow
+                id="field-fnac"
+                label="Fecha de Nacimiento"
+                value={activeFolder.formData.fechaNacimiento || ''}
+                mono
+                onChange={(val) => updateActiveForm('fechaNacimiento', val)}
+              />
+            )}
+            {isFieldEnabled('edad') && (
+              <FormFieldRow
+                id="field-edad"
+                label="Edad Calculada"
+                value={activeFolder.formData.edad || ''}
+                mono
+                onChange={(val) => updateActiveForm('edad', val)}
+              />
+            )}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-md">
-            <FormFieldRow
-              id="field-estcivil"
-              label="Estado Civil"
-              value={activeFolder.formData.estadoCivil || ''}
-              onChange={(val) => updateActiveForm('estadoCivil', val)}
-            />
-            <FormFieldRow
-              id="field-fexp"
-              label="Fecha de Expedición"
-              value={activeFolder.formData.fechaExpedicion || ''}
-              mono
-              onChange={(val) => updateActiveForm('fechaExpedicion', val)}
-            />
-            <FormFieldRow
-              id="field-fven"
-              label="Fecha de Vencimiento"
-              value={activeFolder.formData.fechaVencimiento || ''}
-              mono
-              onChange={(val) => updateActiveForm('fechaVencimiento', val)}
-            />
+            {isFieldEnabled('estadoCivil') && (
+              <FormFieldRow
+                id="field-estcivil"
+                label="Estado Civil"
+                value={activeFolder.formData.estadoCivil || ''}
+                onChange={(val) => updateActiveForm('estadoCivil', val)}
+              />
+            )}
+            {isFieldEnabled('fechaExpedicion') && (
+              <FormFieldRow
+                id="field-fexp"
+                label="Fecha de Expedición"
+                value={activeFolder.formData.fechaExpedicion || ''}
+                mono
+                onChange={(val) => updateActiveForm('fechaExpedicion', val)}
+              />
+            )}
+            {isFieldEnabled('fechaVencimiento') && (
+              <FormFieldRow
+                id="field-fven"
+                label="Fecha de Vencimiento"
+                value={activeFolder.formData.fechaVencimiento || ''}
+                mono
+                onChange={(val) => updateActiveForm('fechaVencimiento', val)}
+              />
+            )}
           </div>
-          <FormFieldRow
-            id="field-rif"
-            label="Número de RIF"
-            value={activeFolder.formData.rif || ''}
-            mono
-            onChange={(val) => updateActiveForm('rif', val)}
-          />
-          <FormFieldRow
-            id="field-razon"
-            label="Razón Social"
-            value={activeFolder.formData.razon}
-            onChange={(val) => updateActiveForm('razon', val)}
-          />
-          <FormFieldRow
-            id="field-acta"
-            label="Datos del Acta Constitutiva"
-            value={activeFolder.formData.acta}
-            mono
-            onChange={(val) => updateActiveForm('acta', val)}
-          />
+          {isFieldEnabled('rif') && (
+            <FormFieldRow
+              id="field-rif"
+              label="Número de RIF"
+              value={activeFolder.formData.rif || ''}
+              mono
+              onChange={(val) => updateActiveForm('rif', val)}
+            />
+          )}
+          {isFieldEnabled('razon') && (
+            <FormFieldRow
+              id="field-razon"
+              label="Razón Social"
+              value={activeFolder.formData.razon || ''}
+              onChange={(val) => updateActiveForm('razon', val)}
+            />
+          )}
+          {isFieldEnabled('acta') && (
+            <FormFieldRow
+              id="field-acta"
+              label="Datos del Acta Constitutiva"
+              value={activeFolder.formData.acta || ''}
+              mono
+              onChange={(val) => updateActiveForm('acta', val)}
+            />
+          )}
         </div>
       </details>
 
@@ -250,27 +277,42 @@ export default function StructuredFormPage() {
         </summary>
 
         <div className="p-lg flex flex-col gap-md">
-          <FormFieldRow
-            id="field-telefono"
-            label="Teléfono / Pago Móvil"
-            value={activeFolder.formData.telefono}
-            mono
-            onChange={(val) => updateActiveForm('telefono', val)}
-          />
-          <FormFieldRow
-            id="field-correo"
-            label="Correo Electrónico"
-            type="email"
-            value={activeFolder.formData.correo}
-            onChange={(val) => updateActiveForm('correo', val)}
-          />
-          <FormFieldRow
-            id="field-cuenta"
-            label="Banco y Cuenta (20 dígitos)"
-            value={activeFolder.formData.cuenta}
-            mono
-            onChange={(val) => updateActiveForm('cuenta', val)}
-          />
+          {isFieldEnabled('telefono') && (
+            <FormFieldRow
+              id="field-telefono"
+              label="Teléfono / Pago Móvil"
+              value={activeFolder.formData.telefono || ''}
+              mono
+              onChange={(val) => updateActiveForm('telefono', val)}
+            />
+          )}
+          {isFieldEnabled('correo') && (
+            <FormFieldRow
+              id="field-correo"
+              label="Correo Electrónico"
+              type="email"
+              value={activeFolder.formData.correo || ''}
+              onChange={(val) => updateActiveForm('correo', val)}
+            />
+          )}
+          {isFieldEnabled('cuenta') && (
+            <FormFieldRow
+              id="field-cuenta"
+              label="Banco y Cuenta (20 dígitos)"
+              value={activeFolder.formData.cuenta || ''}
+              mono
+              onChange={(val) => updateActiveForm('cuenta', val)}
+            />
+          )}
+          {customFields.map((cf) => (
+            <FormFieldRow
+              key={cf.id}
+              id={`field-custom-${cf.id}`}
+              label={cf.name}
+              value={activeFolder.formData[cf.id] || ''}
+              onChange={(val) => updateActiveForm(cf.id, val)}
+            />
+          ))}
         </div>
       </details>
 
@@ -294,13 +336,15 @@ export default function StructuredFormPage() {
         </summary>
 
         <div className="p-lg flex flex-col gap-md">
-          <FormFieldRow
-            id="field-gps"
-            label="Coordenadas GPS del Local"
-            value={activeFolder.formData.gps}
-            mono
-            onChange={(val) => updateActiveForm('gps', val)}
-          />
+          {isFieldEnabled('gps') && (
+            <FormFieldRow
+              id="field-gps"
+              label="Coordenadas GPS del Local"
+              value={activeFolder.formData.gps || ''}
+              mono
+              onChange={(val) => updateActiveForm('gps', val)}
+            />
+          )}
           <div className="flex items-center justify-between gap-md p-md rounded bg-surface-container-low border border-outline-variant">
             <div>
               <p className="font-label text-label-sm text-on-surface">

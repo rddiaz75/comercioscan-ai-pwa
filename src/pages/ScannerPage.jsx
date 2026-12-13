@@ -57,6 +57,7 @@ export default function ScannerPage() {
     addDocumentToActive,
     clearDocumentsFromActive,
     updateActiveForm,
+    isFieldEnabled,
   } = useApp();
   const fileInputRef = useRef(null);
   const carouselRef = useRef(null);
@@ -680,27 +681,29 @@ export default function ScannerPage() {
                       {activeDoc.label}
                     </span>
                   </header>
-                  {Object.keys(activeDoc.extractedFields).length > 0 ? (
+                  {Object.keys(activeDoc.extractedFields).filter((k) => isFieldEnabled(k)).length > 0 ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-sm pt-xs border-t border-primary/20">
-                      {Object.entries(activeDoc.extractedFields).map(([k]) => (
-                        <ExtractedInputField
-                          key={k}
-                          id={`active-doc-field-${k}`}
-                          label={FIELD_LABELS[k] || k}
-                          value={activeFolder.formData[k] ?? activeDoc.extractedFields[k]}
-                          mono={[
-                            'cedula',
-                            'rif',
-                            'fechaNacimiento',
-                            'edad',
-                            'fechaExpedicion',
-                            'fechaVencimiento',
-                            'telefono',
-                            'cuenta',
-                          ].includes(k)}
-                          onChange={(val) => updateActiveForm(k, val)}
-                        />
-                      ))}
+                      {Object.entries(activeDoc.extractedFields)
+                        .filter(([k]) => isFieldEnabled(k))
+                        .map(([k]) => (
+                          <ExtractedInputField
+                            key={k}
+                            id={`active-doc-field-${k}`}
+                            label={FIELD_LABELS[k] || k}
+                            value={activeFolder.formData[k] ?? activeDoc.extractedFields[k]}
+                            mono={[
+                              'cedula',
+                              'rif',
+                              'fechaNacimiento',
+                              'edad',
+                              'fechaExpedicion',
+                              'fechaVencimiento',
+                              'telefono',
+                              'cuenta',
+                            ].includes(k)}
+                            onChange={(val) => updateActiveForm(k, val)}
+                          />
+                        ))}
                     </div>
                   ) : (
                     <p className="font-body text-body-sm text-on-primary-container">
@@ -772,65 +775,83 @@ export default function ScannerPage() {
                     </span>
                   </header>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-md pt-sm border-t border-outline-variant">
-                    <ExtractedInputField
-                      id="scan-cedula"
-                      label="Número de Cédula"
-                      value={activeFolder.formData.cedula}
-                      mono
-                      onChange={(val) => updateActiveForm('cedula', val)}
-                    />
-                    <ExtractedInputField
-                      id="scan-nombres"
-                      label="Nombres"
-                      value={activeFolder.formData.nombres}
-                      onChange={(val) => updateActiveForm('nombres', val)}
-                    />
-                    <ExtractedInputField
-                      id="scan-apellidos"
-                      label="Apellidos"
-                      value={activeFolder.formData.apellidos}
-                      onChange={(val) => updateActiveForm('apellidos', val)}
-                    />
-                    <ExtractedInputField
-                      id="scan-nacionalidad"
-                      label="Nacionalidad"
-                      value={activeFolder.formData.nacionalidad}
-                      onChange={(val) => updateActiveForm('nacionalidad', val)}
-                    />
-                    <ExtractedInputField
-                      id="scan-fnac"
-                      label="Fecha de Nacimiento"
-                      value={activeFolder.formData.fechaNacimiento}
-                      mono
-                      onChange={(val) => updateActiveForm('fechaNacimiento', val)}
-                    />
-                    <ExtractedInputField
-                      id="scan-edad"
-                      label="Edad"
-                      value={activeFolder.formData.edad}
-                      mono
-                      onChange={(val) => updateActiveForm('edad', val)}
-                    />
-                    <ExtractedInputField
-                      id="scan-estcivil"
-                      label="Estado Civil"
-                      value={activeFolder.formData.estadoCivil}
-                      onChange={(val) => updateActiveForm('estadoCivil', val)}
-                    />
-                    <ExtractedInputField
-                      id="scan-fexp"
-                      label="Fecha de Expedición"
-                      value={activeFolder.formData.fechaExpedicion}
-                      mono
-                      onChange={(val) => updateActiveForm('fechaExpedicion', val)}
-                    />
-                    <ExtractedInputField
-                      id="scan-fven"
-                      label="Fecha de Vencimiento"
-                      value={activeFolder.formData.fechaVencimiento}
-                      mono
-                      onChange={(val) => updateActiveForm('fechaVencimiento', val)}
-                    />
+                    {isFieldEnabled('cedula') && (
+                      <ExtractedInputField
+                        id="scan-cedula"
+                        label="Número de Cédula"
+                        value={activeFolder.formData.cedula}
+                        mono
+                        onChange={(val) => updateActiveForm('cedula', val)}
+                      />
+                    )}
+                    {isFieldEnabled('nombres') && (
+                      <ExtractedInputField
+                        id="scan-nombres"
+                        label="Nombres"
+                        value={activeFolder.formData.nombres}
+                        onChange={(val) => updateActiveForm('nombres', val)}
+                      />
+                    )}
+                    {isFieldEnabled('apellidos') && (
+                      <ExtractedInputField
+                        id="scan-apellidos"
+                        label="Apellidos"
+                        value={activeFolder.formData.apellidos}
+                        onChange={(val) => updateActiveForm('apellidos', val)}
+                      />
+                    )}
+                    {isFieldEnabled('nacionalidad') && (
+                      <ExtractedInputField
+                        id="scan-nacionalidad"
+                        label="Nacionalidad"
+                        value={activeFolder.formData.nacionalidad}
+                        onChange={(val) => updateActiveForm('nacionalidad', val)}
+                      />
+                    )}
+                    {isFieldEnabled('fechaNacimiento') && (
+                      <ExtractedInputField
+                        id="scan-fnac"
+                        label="Fecha de Nacimiento"
+                        value={activeFolder.formData.fechaNacimiento}
+                        mono
+                        onChange={(val) => updateActiveForm('fechaNacimiento', val)}
+                      />
+                    )}
+                    {isFieldEnabled('edad') && (
+                      <ExtractedInputField
+                        id="scan-edad"
+                        label="Edad"
+                        value={activeFolder.formData.edad}
+                        mono
+                        onChange={(val) => updateActiveForm('edad', val)}
+                      />
+                    )}
+                    {isFieldEnabled('estadoCivil') && (
+                      <ExtractedInputField
+                        id="scan-estcivil"
+                        label="Estado Civil"
+                        value={activeFolder.formData.estadoCivil}
+                        onChange={(val) => updateActiveForm('estadoCivil', val)}
+                      />
+                    )}
+                    {isFieldEnabled('fechaExpedicion') && (
+                      <ExtractedInputField
+                        id="scan-fexp"
+                        label="Fecha de Expedición"
+                        value={activeFolder.formData.fechaExpedicion}
+                        mono
+                        onChange={(val) => updateActiveForm('fechaExpedicion', val)}
+                      />
+                    )}
+                    {isFieldEnabled('fechaVencimiento') && (
+                      <ExtractedInputField
+                        id="scan-fven"
+                        label="Fecha de Vencimiento"
+                        value={activeFolder.formData.fechaVencimiento}
+                        mono
+                        onChange={(val) => updateActiveForm('fechaVencimiento', val)}
+                      />
+                    )}
                   </div>
                 </article>
               )}
@@ -856,19 +877,23 @@ export default function ScannerPage() {
                     </span>
                   </header>
                   <div className="grid grid-cols-1 gap-md pt-sm border-t border-outline-variant">
-                    <ExtractedInputField
-                      id="scan-razon"
-                      label="Razón Social"
-                      value={activeFolder.formData.razon}
-                      onChange={(val) => updateActiveForm('razon', val)}
-                    />
-                    <ExtractedInputField
-                      id="scan-rif"
-                      label="Número de RIF"
-                      value={activeFolder.formData.rif}
-                      mono
-                      onChange={(val) => updateActiveForm('rif', val)}
-                    />
+                    {isFieldEnabled('razon') && (
+                      <ExtractedInputField
+                        id="scan-razon"
+                        label="Razón Social"
+                        value={activeFolder.formData.razon}
+                        onChange={(val) => updateActiveForm('razon', val)}
+                      />
+                    )}
+                    {isFieldEnabled('rif') && (
+                      <ExtractedInputField
+                        id="scan-rif"
+                        label="Número de RIF"
+                        value={activeFolder.formData.rif}
+                        mono
+                        onChange={(val) => updateActiveForm('rif', val)}
+                      />
+                    )}
                   </div>
                 </article>
               )}
@@ -894,13 +919,15 @@ export default function ScannerPage() {
                     </span>
                   </header>
                   <div className="grid grid-cols-1 gap-md pt-sm border-t border-outline-variant">
-                    <ExtractedInputField
-                      id="scan-acta"
-                      label="Registro Mercantil / Acta Constitutiva"
-                      value={activeFolder.formData.acta}
-                      mono
-                      onChange={(val) => updateActiveForm('acta', val)}
-                    />
+                    {isFieldEnabled('acta') && (
+                      <ExtractedInputField
+                        id="scan-acta"
+                        label="Registro Mercantil / Acta Constitutiva"
+                        value={activeFolder.formData.acta}
+                        mono
+                        onChange={(val) => updateActiveForm('acta', val)}
+                      />
+                    )}
                   </div>
                 </article>
               )}
@@ -928,28 +955,34 @@ export default function ScannerPage() {
                     </span>
                   </header>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-md pt-sm border-t border-outline-variant">
-                    <ExtractedInputField
-                      id="scan-telefono"
-                      label="Teléfono"
-                      value={activeFolder.formData.telefono}
-                      mono
-                      onChange={(val) => updateActiveForm('telefono', val)}
-                    />
-                    <ExtractedInputField
-                      id="scan-correo"
-                      label="Correo Electrónico"
-                      value={activeFolder.formData.correo}
-                      onChange={(val) => updateActiveForm('correo', val)}
-                    />
-                    <div className="sm:col-span-2">
+                    {isFieldEnabled('telefono') && (
                       <ExtractedInputField
-                        id="scan-cuenta"
-                        label="Cuenta Bancaria (20 dígitos)"
-                        value={activeFolder.formData.cuenta}
+                        id="scan-telefono"
+                        label="Teléfono"
+                        value={activeFolder.formData.telefono}
                         mono
-                        onChange={(val) => updateActiveForm('cuenta', val)}
+                        onChange={(val) => updateActiveForm('telefono', val)}
                       />
-                    </div>
+                    )}
+                    {isFieldEnabled('correo') && (
+                      <ExtractedInputField
+                        id="scan-correo"
+                        label="Correo Electrónico"
+                        value={activeFolder.formData.correo}
+                        onChange={(val) => updateActiveForm('correo', val)}
+                      />
+                    )}
+                    {isFieldEnabled('cuenta') && (
+                      <div className="sm:col-span-2">
+                        <ExtractedInputField
+                          id="scan-cuenta"
+                          label="Cuenta Bancaria (20 dígitos)"
+                          value={activeFolder.formData.cuenta}
+                          mono
+                          onChange={(val) => updateActiveForm('cuenta', val)}
+                        />
+                      </div>
+                    )}
                   </div>
                 </article>
               )}

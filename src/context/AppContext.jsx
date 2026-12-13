@@ -124,30 +124,22 @@ const INITIAL_FOLDERS = [
 ];
 
 const INITIAL_SCHEMA_FIELDS = [
-  {
-    id: 'numero_rif',
-    name: 'numero_rif',
-    meta: 'Bloque 1 · Regex: ^[JVEGP]-\\d{8}-\\d$',
-    badge: 'OCR IA',
-    badgeType: 'tertiary',
-    required: true,
-  },
-  {
-    id: 'cuenta_bancaria_20',
-    name: 'cuenta_bancaria_20',
-    meta: 'Bloque 2 · Longitud fija: 20 dígitos',
-    badge: 'OCR IA',
-    badgeType: 'tertiary',
-    required: true,
-  },
-  {
-    id: 'anexo_fotos_local',
-    name: 'anexo_fotos_local',
-    meta: 'Bloque 3 · Fachada, Interior, Inventario (1+)',
-    badge: 'Visión IA',
-    badgeType: 'primary',
-    required: true,
-  },
+  { id: 'cedula', name: 'Número de Cédula', group: 'cedula', meta: 'Bloque 1 · Cédula de Identidad', badge: 'OCR IA', badgeType: 'tertiary', enabled: true },
+  { id: 'nombres', name: 'Nombres', group: 'cedula', meta: 'Bloque 1 · Cédula de Identidad', badge: 'OCR IA', badgeType: 'tertiary', enabled: true },
+  { id: 'apellidos', name: 'Apellidos', group: 'cedula', meta: 'Bloque 1 · Cédula de Identidad', badge: 'OCR IA', badgeType: 'tertiary', enabled: true },
+  { id: 'nacionalidad', name: 'Nacionalidad', group: 'cedula', meta: 'Bloque 1 · Cédula de Identidad', badge: 'OCR IA', badgeType: 'tertiary', enabled: true },
+  { id: 'fechaNacimiento', name: 'Fecha de Nacimiento', group: 'cedula', meta: 'Bloque 1 · Cédula de Identidad', badge: 'OCR IA', badgeType: 'tertiary', enabled: true },
+  { id: 'edad', name: 'Edad Calculada', group: 'cedula', meta: 'Bloque 1 · Calculado desde Nacimiento', badge: 'Auto', badgeType: 'primary', enabled: true },
+  { id: 'estadoCivil', name: 'Estado Civil', group: 'cedula', meta: 'Bloque 1 · Cédula de Identidad', badge: 'OCR IA', badgeType: 'tertiary', enabled: true },
+  { id: 'fechaExpedicion', name: 'Fecha de Expedición', group: 'cedula', meta: 'Bloque 1 · Cédula de Identidad', badge: 'OCR IA', badgeType: 'tertiary', enabled: true },
+  { id: 'fechaVencimiento', name: 'Fecha de Vencimiento', group: 'cedula', meta: 'Bloque 1 · Cédula de Identidad', badge: 'OCR IA', badgeType: 'tertiary', enabled: true },
+  { id: 'rif', name: 'Número de RIF', group: 'rif', meta: 'Bloque 1 · Regex: ^[JVEGP]-\\d{8}-\\d$', badge: 'OCR IA', badgeType: 'tertiary', enabled: true },
+  { id: 'razon', name: 'Razón Social', group: 'rif', meta: 'Bloque 1 · Registro Fiscal', badge: 'OCR IA', badgeType: 'tertiary', enabled: true },
+  { id: 'acta', name: 'Datos del Acta Constitutiva', group: 'acta', meta: 'Bloque 1 · Registro Mercantil', badge: 'OCR IA', badgeType: 'tertiary', enabled: true },
+  { id: 'telefono', name: 'Teléfono / Pago Móvil', group: 'pago', meta: 'Bloque 2 · Contacto y Finanzas', badge: 'OCR IA', badgeType: 'tertiary', enabled: true },
+  { id: 'correo', name: 'Correo Electrónico', group: 'pago', meta: 'Bloque 2 · Contacto y Finanzas', badge: 'OCR IA', badgeType: 'tertiary', enabled: true },
+  { id: 'cuenta', name: 'Banco y Cuenta (20 dígitos)', group: 'pago', meta: 'Bloque 2 · Longitud fija 20 dígitos', badge: 'OCR IA', badgeType: 'tertiary', enabled: true },
+  { id: 'gps', name: 'Coordenadas GPS del Local', group: 'ubicacion', meta: 'Bloque 3 · Georreferencia obligatoria', badge: 'GPS', badgeType: 'primary', enabled: true },
 ];
 
 const INITIAL_API_LOGS = [
@@ -271,7 +263,15 @@ export function AppProvider({ children }) {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        return { ...DEFAULT_STATE, ...JSON.parse(saved) };
+        const parsed = JSON.parse(saved);
+        const hasNewSchema =
+          Array.isArray(parsed.schemaFields) &&
+          parsed.schemaFields.some((f) => f.id === 'cedula' && typeof f.enabled === 'boolean');
+        return {
+          ...DEFAULT_STATE,
+          ...parsed,
+          schemaFields: hasNewSchema ? parsed.schemaFields : INITIAL_SCHEMA_FIELDS,
+        };
       }
     } catch {
       // Ignorar errores de almacenamiento
@@ -652,30 +652,42 @@ export function AppProvider({ children }) {
   };
 
   const addSchemaField = (name, meta) => {
+    const cleanId = name.trim().toLowerCase().replace(/\s+/g, '_');
     setState((prev) => ({
       ...prev,
       schemaFields: [
         ...prev.schemaFields,
         {
-          id: `field-${Date.now()}`,
-          name,
+          id: cleanId,
+          name: name.trim(),
+          group: 'custom',
           meta,
-          badge: 'OCR IA',
-          badgeType: 'tertiary',
-          required: true,
+          badge: 'Personalizado',
+          badgeType: 'primary',
+          enabled: true,
         },
       ],
     }));
     recordAuditAction(`Agregó campo de esquema "${name}"`);
   };
 
-  const toggleSchemaFieldRequired = (id) => {
-    setState((prev) => ({
-      ...prev,
-      schemaFields: prev.schemaFields.map((field) =>
-        field.id === id ? { ...field, required: !field.required } : field
-      ),
-    }));
+  const toggleSchemaFieldEnabled = (id) => {
+    setState((prev) => {
+      const target = prev.schemaFields.find((f) => f.id === id);
+      const nextEnabled = target ? !target.enabled : true;
+      return {
+        ...prev,
+        schemaFields: prev.schemaFields.map((field) =>
+          field.id === id ? { ...field, enabled: nextEnabled } : field
+        ),
+      };
+    });
+    recordAuditAction(`Cambió visibilidad del campo "${id}"`);
+  };
+
+  const isFieldEnabled = (id) => {
+    const field = (state.schemaFields || INITIAL_SCHEMA_FIELDS).find((f) => f.id === id);
+    return field ? field.enabled !== false : true;
   };
 
   const setOcrThreshold = (val) => {
@@ -716,7 +728,8 @@ export function AppProvider({ children }) {
         markFolderPdfReady,
         updateFolderAuditStatus,
         addSchemaField,
-        toggleSchemaFieldRequired,
+        toggleSchemaFieldEnabled,
+        isFieldEnabled,
         setOcrThreshold,
         togglePermission,
       }}
