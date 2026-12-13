@@ -491,14 +491,23 @@ export function AppProvider({ children }) {
     }));
   };
 
-  const addDocumentToActive = (doc) => {
+  const addDocumentToActive = (doc, extractedFields = null) => {
     setState((prev) => ({
       ...prev,
-      folders: prev.folders.map((f) =>
-        f.id === prev.activeFolderId
-          ? { ...f, documents: [...f.documents, doc], updatedAt: 'Ahora' }
-          : f
-      ),
+      folders: prev.folders.map((f) => {
+        if (f.id !== prev.activeFolderId) return f;
+        const mergedForm = extractedFields
+          ? { ...f.formData, ...extractedFields }
+          : f.formData;
+        return {
+          ...f,
+          name: extractedFields?.razon || f.name,
+          rif: extractedFields?.rif || f.rif,
+          formData: mergedForm,
+          documents: [...f.documents, doc],
+          updatedAt: 'Ahora',
+        };
+      }),
     }));
     appendApiLog('POST /v2/ocr/extract-batch', '200 OK', `${190 + Math.floor(Math.random() * 90)} ms`);
     recordAuditAction(`Escaneó/subió documento "${doc.name}"`);

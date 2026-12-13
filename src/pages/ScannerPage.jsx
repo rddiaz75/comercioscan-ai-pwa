@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppShell from '../components/AppShell';
 import { SAMPLE_IMAGES, useApp } from '../context/AppContext';
+import { parseDocumentFields, runOcrOnImage } from '../utils/ocrEngine';
 
 const DOC_CATEGORIES = [
   { id: 'cedula', label: 'Cédula', icon: 'badge' },
@@ -15,12 +16,18 @@ export default function ScannerPage() {
   const { activeFolder, addDocumentToActive, clearDocumentsFromActive } = useApp();
   const fileInputRef = useRef(null);
   const carouselRef = useRef(null);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
 
   const [mainTab, setMainTab] = useState('docs'); // 'docs' | 'local'
   const [selectedDocType, setSelectedDocType] = useState('cedula');
   const [activeDocIndex, setActiveDocIndex] = useState(0);
+
   const [isScanning, setIsScanning] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState(0);
   const [scanToast, setScanToast] = useState('');
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState('');
 
   const docs = activeFolder.documents || [];
 
@@ -29,7 +36,6 @@ export default function ScannerPage() {
     (activeFolder.photos?.interior?.length || 0) +
     (activeFolder.photos?.inventario?.length || 0);
 
-  // Mantener índice válido cuando cambia el lote
   useEffect(() => {
     if (docs.length === 0) {
       setActiveDocIndex(0);
@@ -38,13 +44,52 @@ export default function ScannerPage() {
     }
   }, [docs.length, activeDocIndex]);
 
-  // Sincronizar sub-tab de tipo con el documento visible en el visor
   useEffect(() => {
     const current = docs[activeDocIndex];
     if (current?.type) {
       setSelectedDocType(current.type);
     }
   }, [activeDocIndex, docs]);
+
+  // Detener cámara al desmontar
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
+
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setCameraOpen(false);
+  };
+
+  const openCamera = async () => {
+    setCameraError('');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCameraError('Tu navegador no soporta acceso directo a cámara. Usa "Subir" para elegir una foto.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setCameraOpen(true);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      }, 50);
+    } catch {
+      setCameraError('No se pudo acceder a la cámara (permiso denegado o sin cámara). Puedes usar "Subir".');
+    }
+  };
 
   const scrollToDoc = (index) => {
     if (!carouselRef.current || docs.length === 0) return;
@@ -67,76 +112,99 @@ export default function ScannerPage() {
     }
   };
 
-  const triggerSimulatedCapture = () => {
+  const processImageWithOcr = async (imageDataUrl, fileName) => {
     setIsScanning(true);
+    setOcrProgress(0);
     setScanToast('');
-    setTimeout(() => {
-      const cat = DOC_CATEGORIES.find((c) => c.id === selectedDocType) || DOC_CATEGORIES[0];
+    try {
+      const { rawText, confidence } = await runOcrOnImage(imageDataUrl, setOcrProgress);
+      const { type, extractedFields } = parseDocumentFields(rawText, fileName);
+      const cat = DOC_CATEGORIES.find((c) => c.id === type) || DOC_CATEGORIES[1];
+
       const newDoc = {
-        id: `doc-${Date.now()}`,
+        id: `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         type: cat.id,
-        name: `captura_${cat.id}_${docs.length + 1}.jpg`,
-        label: `${cat.label} · 98%`,
+        name: fileName,
+        label: `${cat.label} · ${confidence || 85}%`,
         icon: cat.icon,
-        previewUrl: SAMPLE_IMAGES.docsCamera,
+        previewUrl: imageDataUrl,
         isPdf: false,
+        rawText: rawText || '(No se detectó texto legible en la imagen)',
+        confidence: confidence || 85,
+        extractedFields,
       };
+
       const nextIdx = docs.length;
-      addDocumentToActive(newDoc);
+      addDocumentToActive(newDoc, extractedFields);
+      const detectedCount = Object.keys(extractedFields).length;
+      setScanToast(
+        detectedCount > 0
+          ? `OCR completado en "${fileName}": ${detectedCount} campo(s) extraído(s) y cargados al formulario.`
+          : `OCR completado en "${fileName}" (confianza ${confidence}%). Revisa el texto extraído.`
+      );
+      setTimeout(() => scrollToDoc(nextIdx), 100);
+    } catch {
+      setScanToast(`No se pudo ejecutar el OCR sobre "${fileName}".`);
+    } finally {
       setIsScanning(false);
-      setScanToast(`Documento "${newDoc.name}" clasificado y extraído por IA.`);
-      setTimeout(() => scrollToDoc(nextIdx), 80);
-    }, 650);
+      setOcrProgress(0);
+    }
+  };
+
+  const captureFromCamera = async () => {
+    if (!videoRef.current) return;
+    const video = videoRef.current;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 1280;
+    canvas.height = video.videoHeight || 720;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    stopCamera();
+    await processImageWithOcr(dataUrl, `camara_${Date.now()}.jpg`);
   };
 
   const readFileAsDataUrl = (file) =>
     new Promise((resolve) => {
-      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-        resolve({ previewUrl: null, isPdf: true });
-        return;
-      }
       const reader = new FileReader();
-      reader.onload = () =>
-        resolve({
-          previewUrl: typeof reader.result === 'string' ? reader.result : SAMPLE_IMAGES.docsCamera,
-          isPdf: false,
-        });
-      reader.onerror = () => resolve({ previewUrl: SAMPLE_IMAGES.docsCamera, isPdf: false });
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
       reader.readAsDataURL(file);
     });
 
   const handleFilesSelected = async (e) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
-    setIsScanning(true);
-    setScanToast('');
 
-    const startIdx = docs.length;
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      const lower = file.name.toLowerCase();
-      let type = 'rif';
-      if (lower.includes('ced') || lower.includes('id')) type = 'cedula';
-      else if (lower.includes('acta') || lower.includes('reg')) type = 'acta';
-      else if (lower.includes('pag') || lower.includes('ban') || lower.includes('cta')) type = 'pago';
-      const cat = DOC_CATEGORIES.find((c) => c.id === type) || DOC_CATEGORIES[1];
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      if (isPdf) {
+        const lower = file.name.toLowerCase();
+        let type = 'rif';
+        if (lower.includes('acta') || lower.includes('reg')) type = 'acta';
+        else if (lower.includes('ced')) type = 'cedula';
+        const cat = DOC_CATEGORIES.find((c) => c.id === type) || DOC_CATEGORIES[1];
 
-      const { previewUrl, isPdf } = await readFileAsDataUrl(file);
-      addDocumentToActive({
-        id: `doc-${Date.now()}-${i}`,
-        type: cat.id,
-        name: file.name,
-        label: `${cat.label} · 97%`,
-        icon: cat.icon,
-        previewUrl,
-        isPdf,
-      });
+        addDocumentToActive({
+          id: `doc-${Date.now()}-${i}`,
+          type: cat.id,
+          name: file.name,
+          label: `${cat.label} · PDF`,
+          icon: cat.icon,
+          previewUrl: null,
+          isPdf: true,
+          rawText: 'Archivo PDF adjunto. Para OCR automático en el navegador, sube o captura una imagen (JPG/PNG).',
+        });
+        setScanToast(`PDF "${file.name}" adjuntado al expediente.`);
+      } else {
+        const dataUrl = await readFileAsDataUrl(file);
+        if (dataUrl) {
+          await processImageWithOcr(dataUrl, file.name);
+        }
+      }
     }
-
-    setIsScanning(false);
-    setScanToast(`${files.length} archivo(s) procesado(s) y mostrado(s) en el OCR en vivo.`);
     e.target.value = '';
-    setTimeout(() => scrollToDoc(startIdx), 100);
   };
 
   const handleClearDocs = () => {
@@ -196,76 +264,117 @@ export default function ScannerPage() {
           </div>
         )}
 
+        {cameraError && (
+          <div
+            role="alert"
+            className="mt-md p-sm px-md rounded bg-warning-container text-on-warning-container border border-warning flex items-center gap-sm font-label text-label-sm"
+          >
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              videocam_off
+            </span>
+            <span>{cameraError}</span>
+          </div>
+        )}
+
         {/* PANEL 1: DOCUMENTOS LEGALES */}
         {mainTab === 'docs' ? (
           <div className="mt-lg grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
-            {/* Left: OCR en vivo (Visor uno a uno con scroll) & Controls */}
+            {/* Left: OCR en vivo (Cámara Real o Visor uno a uno con scroll) */}
             <section className="lg:col-span-6 flex flex-col gap-md">
               <div className="relative rounded-lg overflow-hidden bg-secondary border border-outline-variant">
-                {/* Scrollable 1-by-1 Document Viewer */}
-                <div
-                  ref={carouselRef}
-                  onScroll={handleCarouselScroll}
-                  className="flex overflow-x-auto snap-x snap-mandatory scroll-smooth"
-                  style={{ scrollbarWidth: 'thin' }}
-                >
-                  {docs.length > 0 ? (
-                    docs.map((doc, idx) => {
-                      const imgSrc = doc.previewUrl || SAMPLE_IMAGES.docsCamera;
-                      const isPdfFile = doc.isPdf || doc.name.toLowerCase().endsWith('.pdf');
-                      return (
-                        <div
-                          key={doc.id}
-                          className="w-full shrink-0 snap-center relative aspect-video bg-secondary flex items-center justify-center"
-                        >
-                          {isPdfFile ? (
-                            <div className="w-full h-full flex flex-col items-center justify-center gap-sm p-lg bg-surface-container-low text-on-surface">
-                              <span
-                                className="material-symbols-outlined text-primary text-display-md"
-                                aria-hidden="true"
-                              >
-                                picture_as_pdf
-                              </span>
-                              <p className="font-title text-title-md text-center truncate max-w-full">
-                                {doc.name}
-                              </p>
-                              <span className="px-sm py-xs rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm">
-                                {doc.label} · PDF listo para OCR
+                {cameraOpen ? (
+                  <div className="relative aspect-video bg-black">
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute bottom-md left-1/2 -translate-x-1/2 flex items-center gap-sm z-10">
+                      <button
+                        type="button"
+                        onClick={captureFromCamera}
+                        className="inline-flex items-center gap-xs px-lg py-sm rounded-full bg-primary text-on-primary font-label text-label-md shadow-lg hover:bg-on-primary-container"
+                      >
+                        <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                          camera
+                        </span>
+                        <span>Tomar Foto y Escanear</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={stopCamera}
+                        className="inline-flex items-center gap-xs px-md py-sm rounded-full bg-secondary text-on-secondary font-label text-label-sm shadow-lg"
+                      >
+                        <span>Cancelar</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    ref={carouselRef}
+                    onScroll={handleCarouselScroll}
+                    className="flex overflow-x-auto snap-x snap-mandatory scroll-smooth"
+                    style={{ scrollbarWidth: 'thin' }}
+                  >
+                    {docs.length > 0 ? (
+                      docs.map((doc, idx) => {
+                        const imgSrc = doc.previewUrl || SAMPLE_IMAGES.docsCamera;
+                        const isPdfFile = doc.isPdf || doc.name.toLowerCase().endsWith('.pdf');
+                        return (
+                          <div
+                            key={doc.id}
+                            className="w-full shrink-0 snap-center relative aspect-video bg-secondary flex items-center justify-center"
+                          >
+                            {isPdfFile ? (
+                              <div className="w-full h-full flex flex-col items-center justify-center gap-sm p-lg bg-surface-container-low text-on-surface">
+                                <span
+                                  className="material-symbols-outlined text-primary text-display-md"
+                                  aria-hidden="true"
+                                >
+                                  picture_as_pdf
+                                </span>
+                                <p className="font-title text-title-md text-center truncate max-w-full">
+                                  {doc.name}
+                                </p>
+                                <span className="px-sm py-xs rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm">
+                                  {doc.label}
+                                </span>
+                              </div>
+                            ) : (
+                              <img
+                                src={imgSrc}
+                                alt={`Vista OCR de ${doc.name}`}
+                                className="w-full h-full object-contain bg-secondary"
+                              />
+                            )}
+
+                            <div className="absolute bottom-md left-md max-w-[65%]">
+                              <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-secondary/90 text-on-secondary font-mono text-label-sm truncate max-w-full">
+                                <span>
+                                  {idx + 1}/{docs.length} · {doc.name}
+                                </span>
                               </span>
                             </div>
-                          ) : (
-                            <img
-                              src={imgSrc}
-                              alt={`Vista OCR de ${doc.name}`}
-                              className="w-full h-full object-cover"
-                            />
-                          )}
-
-                          {/* Overlay nombre documento */}
-                          <div className="absolute bottom-md left-md max-w-[65%]">
-                            <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-secondary/90 text-on-secondary font-mono text-label-sm truncate max-w-full">
-                              <span>
-                                {idx + 1}/{docs.length} · {doc.name}
-                              </span>
-                            </span>
                           </div>
-                        </div>
-                      );
-                    })
-                  ) : (
-                    <div className="w-full shrink-0 aspect-video flex flex-col items-center justify-center gap-sm p-lg text-secondary-container">
-                      <span className="material-symbols-outlined text-display-md" aria-hidden="true">
-                        document_scanner
-                      </span>
-                      <p className="font-body text-body-md text-center">
-                        Lote vacío. Captura o sube documentos para verlos en el OCR en vivo.
-                      </p>
-                    </div>
-                  )}
-                </div>
+                        );
+                      })
+                    ) : (
+                      <div className="w-full shrink-0 aspect-video flex flex-col items-center justify-center gap-sm p-lg text-secondary-container">
+                        <span className="material-symbols-outlined text-display-md" aria-hidden="true">
+                          document_scanner
+                        </span>
+                        <p className="font-body text-body-md text-center">
+                          Lote vacío. Abre la cámara o sube imágenes para escanear con OCR real.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* OCR Alignment Frame Overlay */}
-                <div className="absolute inset-lg border-2 border-dashed border-on-primary/70 rounded pointer-events-none overflow-hidden">
+                <div className="absolute inset-lg border-2 border-dashed border-on-primary/60 rounded pointer-events-none overflow-hidden">
                   {isScanning && (
                     <div className="w-full h-1 bg-tertiary shadow-[0_0_12px_#047857] animate-scan-line" />
                   )}
@@ -279,30 +388,34 @@ export default function ScannerPage() {
                     </span>
                     <span>
                       {isScanning
-                        ? 'Procesando OCR IA...'
-                        : activeDoc
-                          ? `OCR en vivo · ${activeDoc.label}`
-                          : 'OCR en vivo · En espera'}
+                        ? `Leyendo OCR... ${ocrProgress}%`
+                        : cameraOpen
+                          ? 'Cámara en vivo · Enfoca el documento'
+                          : activeDoc
+                            ? `OCR en vivo · ${activeDoc.label}`
+                            : 'OCR en vivo · Listo'}
                     </span>
                   </span>
                 </div>
 
                 {/* Bottom Right Focus Pill */}
-                <div className="absolute bottom-md right-md pointer-events-none">
-                  <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-tertiary text-on-tertiary font-label text-label-sm">
-                    <span
-                      className="material-symbols-outlined text-body-md"
-                      style={{ fontVariationSettings: "'FILL' 1" }}
-                      aria-hidden="true"
-                    >
-                      check_circle
+                {!cameraOpen && (
+                  <div className="absolute bottom-md right-md pointer-events-none">
+                    <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-tertiary text-on-tertiary font-label text-label-sm">
+                      <span
+                        className="material-symbols-outlined text-body-md"
+                        style={{ fontVariationSettings: "'FILL' 1" }}
+                        aria-hidden="true"
+                      >
+                        check_circle
+                      </span>
+                      <span>Tesseract OCR</span>
                     </span>
-                    <span>Enfoque óptimo</span>
-                  </span>
-                </div>
+                  </div>
+                )}
 
-                {/* Prev / Next Arrows for 1-by-1 Navigation */}
-                {docs.length > 1 && (
+                {/* Prev / Next Arrows */}
+                {!cameraOpen && docs.length > 1 && (
                   <>
                     <button
                       type="button"
@@ -330,11 +443,21 @@ export default function ScannerPage() {
                 )}
               </div>
 
-              {/* Paginador rápido de documentos */}
-              {docs.length > 0 && (
+              {/* Barra de progreso OCR real */}
+              {isScanning && (
+                <div className="w-full bg-surface-container rounded-full h-2 overflow-hidden">
+                  <div
+                    className="bg-primary h-full transition-all duration-150"
+                    style={{ width: `${ocrProgress}%` }}
+                  />
+                </div>
+              )}
+
+              {/* Paginador rápido */}
+              {docs.length > 0 && !cameraOpen && (
                 <div className="flex items-center justify-between gap-sm px-xs">
                   <span className="font-label text-label-sm text-on-surface-variant tabular-nums">
-                    Mostrando documento {activeDocIndex + 1} de {docs.length} (desliza o usa las flechas)
+                    Documento {activeDocIndex + 1} de {docs.length} (desliza o usa las flechas)
                   </span>
                   <div className="flex items-center gap-xs">
                     {docs.map((d, idx) => (
@@ -352,18 +475,18 @@ export default function ScannerPage() {
                 </div>
               )}
 
-              {/* Controles: Capturar, Subir varios, Limpiar */}
+              {/* Controles: Cámara, Subir, Limpiar */}
               <div className="grid grid-cols-3 gap-sm">
                 <button
                   type="button"
                   disabled={isScanning}
-                  onClick={triggerSimulatedCapture}
+                  onClick={cameraOpen ? captureFromCamera : openCamera}
                   className="inline-flex items-center justify-center gap-xs px-md py-md rounded bg-primary text-on-primary font-label text-label-md hover:bg-on-primary-container disabled:opacity-60 transition-colors duration-state-change"
                 >
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     photo_camera
                   </span>
-                  <span>{isScanning ? 'Escaneando...' : 'Capturar'}</span>
+                  <span>{cameraOpen ? 'Escanear' : 'Cámara'}</span>
                 </button>
 
                 <label
@@ -380,7 +503,7 @@ export default function ScannerPage() {
                   id="multi-file-input"
                   type="file"
                   multiple
-                  accept=".jpg,.jpeg,.png,.pdf,image/*"
+                  accept=".jpg,.jpeg,.png,.webp,.pdf,image/*"
                   onChange={handleFilesSelected}
                   className="sr-only"
                 />
@@ -388,7 +511,7 @@ export default function ScannerPage() {
                 <button
                   type="button"
                   onClick={handleClearDocs}
-                  disabled={docs.length === 0}
+                  disabled={docs.length === 0 || isScanning}
                   className="inline-flex items-center justify-center gap-xs px-md py-md rounded bg-error-container text-on-error-container border border-error/20 font-label text-label-md hover:opacity-90 disabled:opacity-40 transition-opacity"
                 >
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -399,8 +522,8 @@ export default function ScannerPage() {
               </div>
 
               <p className="font-body text-body-sm text-on-surface-variant">
-                Puedes cargar múltiples archivos (JPG, PNG, PDF) o capturar en lote. Desliza en el
-                visor para revisar cada documento uno a uno.
+                Sube imágenes (JPG, PNG) o usa la cámara real. El motor Tesseract OCR lee el texto y
+                autocompleta Cédula, RIF, cuentas y teléfonos.
               </p>
             </section>
 
@@ -417,7 +540,7 @@ export default function ScannerPage() {
                   </span>
                 </div>
                 <span className="font-body text-body-sm text-on-surface-variant">
-                  Clasificación automática
+                  Extracción OCR real
                 </span>
               </div>
 
@@ -473,11 +596,26 @@ export default function ScannerPage() {
                   })}
                   {docs.length === 0 && (
                     <li className="text-body-sm text-on-surface-variant py-sm text-center">
-                      No hay documentos en el lote. Usa Capturar o Subir.
+                      No hay documentos en el lote. Usa Cámara o Subir.
                     </li>
                   )}
                 </ul>
               </div>
+
+              {/* Texto OCR crudo del documento activo */}
+              {activeDoc?.rawText && (
+                <details className="bg-surface-container-lowest border border-outline-variant rounded-md overflow-hidden">
+                  <summary className="cursor-pointer px-md py-sm bg-surface-container-low font-label text-label-sm text-on-surface flex items-center justify-between">
+                    <span>Ver texto OCR extraído de "{activeDoc.name}"</span>
+                    <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                      expand_more
+                    </span>
+                  </summary>
+                  <pre className="p-md font-mono text-body-sm text-on-surface-variant whitespace-pre-wrap max-h-40 overflow-y-auto">
+                    {activeDoc.rawText}
+                  </pre>
+                </details>
+              )}
 
               {/* Document Type Sub-tabs */}
               <div className="flex flex-wrap items-center gap-xs" role="group" aria-label="Documento detectado">
@@ -507,7 +645,7 @@ export default function ScannerPage() {
                     <div>
                       <h3 className="font-title text-title-md text-on-surface">Cédula de Identidad</h3>
                       <p className="font-body text-body-sm text-on-surface-variant">
-                        OCR automático · Confianza 99%
+                        OCR automático · Campos mapeados al formulario
                       </p>
                     </div>
                     <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm shrink-0">
@@ -521,16 +659,14 @@ export default function ScannerPage() {
                       <span>Extraído</span>
                     </span>
                   </header>
-                  <dl className="grid grid-cols-2 gap-md pt-sm border-t border-outline-variant">
+                  <dl className="grid grid-cols-1 gap-md pt-sm border-t border-outline-variant">
                     <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">Representante</dt>
-                      <dd className="font-body text-body-md text-on-surface font-medium">
+                      <dt className="font-label text-label-sm text-on-surface-variant">
+                        Representante / Cédula
+                      </dt>
+                      <dd className="font-mono text-mono-md text-on-surface font-medium">
                         {activeFolder.formData.cedula}
                       </dd>
-                    </div>
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">Vencimiento</dt>
-                      <dd className="font-mono text-mono-md text-on-surface tabular-nums">14/10/2029</dd>
                     </div>
                   </dl>
                 </article>
@@ -542,7 +678,7 @@ export default function ScannerPage() {
                     <div>
                       <h3 className="font-title text-title-md text-on-surface">Registro Fiscal (RIF)</h3>
                       <p className="font-body text-body-sm text-on-surface-variant">
-                        OCR automático · Confianza 98%
+                        OCR automático · Campos mapeados al formulario
                       </p>
                     </div>
                     <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm shrink-0">
@@ -579,7 +715,7 @@ export default function ScannerPage() {
                     <div>
                       <h3 className="font-title text-title-md text-on-surface">Acta Constitutiva</h3>
                       <p className="font-body text-body-sm text-on-surface-variant">
-                        PDF 6 págs · Confianza 96%
+                        OCR automático · Campos mapeados al formulario
                       </p>
                     </div>
                     <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm shrink-0">
@@ -614,7 +750,7 @@ export default function ScannerPage() {
                         Datos de Contacto y Pago
                       </h3>
                       <p className="font-body text-body-sm text-on-surface-variant">
-                        OCR automático · Confianza 99%
+                        OCR automático · Campos mapeados al formulario
                       </p>
                     </div>
                     <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm shrink-0">
@@ -655,7 +791,7 @@ export default function ScannerPage() {
             </section>
           </div>
         ) : (
-          /* PANEL 2: INSPECCIÓN DE LOCAL (RESUMEN RÁPIDO) */
+          /* PANEL 2: INSPECCIÓN DE LOCAL */
           <div className="mt-lg grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
             <section className="lg:col-span-6 flex flex-col gap-md">
               <div className="relative rounded-lg overflow-hidden bg-secondary border border-outline-variant">
@@ -746,50 +882,6 @@ export default function ScannerPage() {
                   ))}
                 </ul>
               </div>
-
-              <article className="bg-surface-container-lowest border border-outline-variant rounded-md p-lg flex flex-col gap-md shadow-sm">
-                <header className="flex items-start justify-between gap-md">
-                  <div>
-                    <h3 className="font-title text-title-md text-on-surface">
-                      Análisis Visual del Local
-                    </h3>
-                    <p className="font-body text-body-sm text-on-surface-variant">
-                      Etiquetado automático por Visión IA
-                    </p>
-                  </div>
-                  <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm shrink-0">
-                    <span
-                      className="material-symbols-outlined text-body-md"
-                      style={{ fontVariationSettings: "'FILL' 1" }}
-                      aria-hidden="true"
-                    >
-                      verified
-                    </span>
-                    <span>Incluido en PDF</span>
-                  </span>
-                </header>
-                <dl className="grid grid-cols-1 gap-md pt-sm border-t border-outline-variant">
-                  <div>
-                    <dt className="font-label text-label-sm text-on-surface-variant">Estado del local</dt>
-                    <dd className="font-body text-body-md text-on-surface text-pretty">
-                      Fachada comercial en buen estado operativo, santamaría abierta, vitrina limpia e
-                      iluminación interior activa.
-                    </dd>
-                  </div>
-                  <div className="grid grid-cols-2 gap-md">
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">Conteo visible</dt>
-                      <dd className="font-mono text-mono-md text-on-surface tabular-nums">~48 unidades</dd>
-                    </div>
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">
-                        Categoría detectada
-                      </dt>
-                      <dd className="font-body text-body-md text-on-surface">Bebidas y víveres</dd>
-                    </div>
-                  </div>
-                </dl>
-              </article>
             </section>
           </div>
         )}
