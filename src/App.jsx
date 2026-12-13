@@ -15,8 +15,11 @@ function ThemeTransitionOverlay() {
 
   const isToDark = themeTransition.targetTheme === 'dark';
   const gradient = isToDark
-    ? 'radial-gradient(circle, #0B1120 0%, #1E293B 45%, rgba(29, 78, 216, 0.35) 75%, rgba(11, 17, 32, 0) 100%)'
-    : 'radial-gradient(circle, #F8FAFC 0%, #EFF6FF 45%, rgba(59, 130, 246, 0.25) 75%, rgba(248, 250, 252, 0) 100%)';
+    ? 'radial-gradient(circle, rgba(11, 17, 32, 0.72) 0%, rgba(30, 41, 59, 0.45) 45%, rgba(29, 78, 216, 0.16) 75%, rgba(11, 17, 32, 0) 100%)'
+    : 'radial-gradient(circle, rgba(248, 250, 252, 0.78) 0%, rgba(239, 246, 255, 0.50) 45%, rgba(59, 130, 246, 0.14) 75%, rgba(248, 250, 252, 0) 100%)';
+
+  const originX = themeTransition.origin?.x ?? '50%';
+  const originY = themeTransition.origin?.y ?? '50%';
 
   return (
     <div
@@ -25,8 +28,12 @@ function ThemeTransitionOverlay() {
       className="fixed inset-0 z-[9999] pointer-events-none overflow-hidden"
     >
       <div
-        className="absolute left-1/2 top-1/2 w-[110vmax] h-[110vmax] rounded-full animate-theme-radial"
-        style={{ background: gradient }}
+        className="absolute w-[140vmax] h-[140vmax] rounded-full animate-theme-radial"
+        style={{
+          left: typeof originX === 'number' ? `${originX}px` : originX,
+          top: typeof originY === 'number' ? `${originY}px` : originY,
+          background: gradient,
+        }}
       />
     </div>
   );

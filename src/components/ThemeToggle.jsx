@@ -10,10 +10,17 @@ export default function ThemeToggle({ variant = 'header' }) {
       ? 'inline-flex items-center gap-xs px-md py-xs rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface shadow-sm hover:bg-surface-container-low'
       : 'inline-flex items-center justify-center w-xl h-xl rounded bg-surface-container-lowest/10 hover:bg-surface-container-lowest/20 text-on-secondary border border-outline-variant/30';
 
+  const handleClick = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    toggleTheme({ x, y });
+  };
+
   return (
     <button
       type="button"
-      onClick={toggleTheme}
+      onClick={handleClick}
       disabled={themeTransition.active}
       aria-label={isDark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
       title={isDark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}

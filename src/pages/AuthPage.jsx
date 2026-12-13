@@ -3,73 +3,34 @@ import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import ThemeToggle from '../components/ThemeToggle';
 
-const ROLE_HELPERS = {
-  usuario: 'Capturador en campo: escaneo de documentos, fotos de locales y carpetas PDF.',
-  admin: 'Supervisor de registros: auditoría de comercios, mapa GPS y gestión de usuarios.',
-  dev: 'Desarrollador: constructor de campos, reglas OCR/Visión IA y logs de API.',
-};
-
-const DEV_ACCOUNT = {
-  email: 'diazo.robertod@gmail.com',
-  password: 'Rddo313..',
-  name: 'Roberto Díaz',
-};
-
 export default function AuthPage() {
   const navigate = useNavigate();
-  const { login, refreshGps } = useApp();
+  const { authenticate, refreshGps } = useApp();
 
-  const [role, setRole] = useState('usuario'); // 'usuario' | 'admin' | 'dev'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const navigateByRole = (targetRole) => {
-    if (targetRole === 'admin') navigate('/admin');
-    else if (targetRole === 'dev') navigate('/dev');
-    else navigate('/escaner');
-  };
-
   const handleLoginSubmit = (e) => {
     e.preventDefault();
     setErrorMsg('');
 
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !password) {
-      setErrorMsg('Ingresa tu correo corporativo y contraseña.');
+    if (!email.trim() || !password) {
+      setErrorMsg('Ingresa tu correo electrónico y contraseña.');
       return;
     }
 
-    // Validación de cuenta Desarrollador solicitada
-    if (cleanEmail === DEV_ACCOUNT.email || role === 'dev') {
-      if (cleanEmail !== DEV_ACCOUNT.email || password !== DEV_ACCOUNT.password) {
-        setErrorMsg('Credenciales inválidas para la cuenta de Desarrollador.');
-        return;
-      }
-      refreshGps();
-      login({
-        name: DEV_ACCOUNT.name,
-        email: DEV_ACCOUNT.email,
-        role: 'dev',
-        gpsAuthorized: true,
-      });
-      navigate('/dev');
+    const user = authenticate(email, password);
+    if (!user) {
+      setErrorMsg('Correo o contraseña incorrectos.');
       return;
     }
 
     refreshGps();
-    const displayName =
-      cleanEmail.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) ||
-      'Usuario ComercioScan';
-
-    login({
-      name: displayName,
-      email: cleanEmail,
-      role,
-      gpsAuthorized: true,
-    });
-    navigateByRole(role);
+    if (user.role === 'admin') navigate('/admin');
+    else if (user.role === 'dev') navigate('/dev');
+    else navigate('/escaner');
   };
 
   return (
@@ -100,42 +61,8 @@ export default function AuthPage() {
           <div className="border-b border-outline-variant pb-sm">
             <h2 className="font-title text-title-md text-on-surface">Iniciar Sesión</h2>
             <p className="font-body text-body-sm text-on-surface-variant">
-              Ingresa con tus credenciales autorizadas
+              Ingresa con tus credenciales; tu perfil se asignará automáticamente
             </p>
-          </div>
-
-          {/* Role Selector */}
-          <div className="flex flex-col gap-xs">
-            <span className="font-label text-label-sm text-on-surface-variant">
-              Perfil de acceso
-            </span>
-            <div className="grid grid-cols-3 gap-xs" role="radiogroup" aria-label="Perfil de acceso">
-              {[
-                { id: 'usuario', label: 'Usuario' },
-                { id: 'admin', label: 'Administrador' },
-                { id: 'dev', label: 'Desarrollador' },
-              ].map((item) => {
-                const active = role === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setRole(item.id);
-                      setErrorMsg('');
-                    }}
-                    className={`px-sm py-sm rounded-sm font-label text-label-sm text-center transition-colors duration-state-change ${
-                      active
-                        ? 'bg-primary text-on-primary'
-                        : 'bg-surface-container-low text-on-surface-variant border border-outline-variant hover:text-on-surface'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="font-body text-body-sm text-on-surface-variant">{ROLE_HELPERS[role]}</p>
           </div>
 
           {errorMsg && (
@@ -158,7 +85,7 @@ export default function AuthPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder={role === 'dev' ? 'diazo.robertod@gmail.com' : 'usuario@comercioscan.ai'}
+                placeholder="correo@empresa.com"
                 className="w-full px-md py-sm rounded bg-surface border border-outline-variant font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
               />
             </div>
@@ -171,7 +98,7 @@ export default function AuthPage() {
                 <button
                   type="button"
                   onClick={() =>
-                    setErrorMsg('Contacta al administrador para restablecer tu contraseña.')
+                    setErrorMsg('Contacta al administrador o desarrollador para restablecer tu clave.')
                   }
                   className="font-label text-label-sm text-primary hover:underline"
                 >

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { SAMPLE_IMAGES, useApp } from '../context/AppContext';
 import ThemeToggle from '../components/ThemeToggle';
+import UserManagementSection from '../components/UserManagementSection';
+import SystemAuditSection from '../components/SystemAuditSection';
 
 const PIN_POSITIONS = [
   'top-xl left-xl',
@@ -58,6 +60,7 @@ export default function AdminDashboardPage() {
             { id: 'mapa-gps', label: 'Mapa de Pines GPS', icon: 'map', href: '#mapa-gps' },
             { id: 'revision', label: 'Documentos y Fotos', icon: 'photo_library', href: '#revision' },
             { id: 'usuarios', label: 'Gestión de Usuarios', icon: 'group', href: '#usuarios' },
+            { id: 'auditoria-sistema', label: 'Auditoría del Sistema', icon: 'history', href: '#auditoria-sistema' },
           ].map((item) => (
             <a
               key={item.id}
@@ -352,82 +355,9 @@ export default function AdminDashboardPage() {
           </article>
         </section>
 
-        {/* User Management Table */}
-        <section
-          id="usuarios"
-          className="bg-surface-container-lowest border border-outline-variant rounded-md shadow-sm overflow-hidden"
-        >
-          <header className="px-lg py-md border-b border-outline-variant flex items-center justify-between gap-md">
-            <h2 className="font-title text-title-md text-on-surface">
-              Gestión de Capturadores y Usuarios
-            </h2>
-            <span className="font-label text-label-sm text-on-surface-variant">3 activos</span>
-          </header>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead className="bg-surface-container-low border-b border-outline-variant">
-                <tr>
-                  <th className="px-lg py-sm font-label text-label-sm text-on-surface-variant">
-                    Usuario
-                  </th>
-                  <th className="px-lg py-sm font-label text-label-sm text-on-surface-variant">
-                    Rol
-                  </th>
-                  <th className="px-lg py-sm font-label text-label-sm text-on-surface-variant">
-                    Capturas Hoy
-                  </th>
-                  <th className="px-lg py-sm font-label text-label-sm text-on-surface-variant">
-                    Estado
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant">
-                <tr>
-                  <td className="px-lg py-md font-body text-body-md text-on-surface font-medium">
-                    Carlos Eduardo Mendoza
-                  </td>
-                  <td className="px-lg py-md font-body text-body-sm text-on-surface-variant">
-                    Capturador en campo
-                  </td>
-                  <td className="px-lg py-md font-mono text-mono-md text-on-surface tabular-nums">9</td>
-                  <td className="px-lg py-md">
-                    <span className="px-sm py-xs rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm">
-                      Activo
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <td className="px-lg py-md font-body text-body-md text-on-surface font-medium">
-                    Ana Sofía Rojas
-                  </td>
-                  <td className="px-lg py-md font-body text-body-sm text-on-surface-variant">
-                    Capturador en campo
-                  </td>
-                  <td className="px-lg py-md font-mono text-mono-md text-on-surface tabular-nums">7</td>
-                  <td className="px-lg py-md">
-                    <span className="px-sm py-xs rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm">
-                      Activo
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <td className="px-lg py-md font-body text-body-md text-on-surface font-medium">
-                    Luis Alberto Beltrán
-                  </td>
-                  <td className="px-lg py-md font-body text-body-sm text-on-surface-variant">
-                    Auditor Junior
-                  </td>
-                  <td className="px-lg py-md font-mono text-mono-md text-on-surface tabular-nums">3</td>
-                  <td className="px-lg py-md">
-                    <span className="px-sm py-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">
-                      Revisión
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
+        {/* User Management & System Audit */}
+        <UserManagementSection allowDevRole={false} />
+        <SystemAuditSection />
       </main>
 
       {/* Mobile Bottom Bar */}

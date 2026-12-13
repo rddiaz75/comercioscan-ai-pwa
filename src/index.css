@@ -77,7 +77,7 @@
 }
 
 body {
-  transition: background-color 800ms ease, color 800ms ease;
+  transition: background-color 1400ms ease, color 1400ms ease;
 }
 
 .material-symbols-outlined {
@@ -115,18 +115,18 @@ details summary::-webkit-details-marker {
 @keyframes theme-radial-expand {
   0% {
     transform: translate(-50%, -50%) scale(0);
-    opacity: 0.95;
+    opacity: 0.45;
   }
-  65% {
+  55% {
     transform: translate(-50%, -50%) scale(2.8);
-    opacity: 0.92;
+    opacity: 0.38;
   }
   100% {
-    transform: translate(-50%, -50%) scale(4.2);
+    transform: translate(-50%, -50%) scale(4.5);
     opacity: 0;
   }
 }
 
 .animate-theme-radial {
-  animation: theme-radial-expand 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: theme-radial-expand 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }

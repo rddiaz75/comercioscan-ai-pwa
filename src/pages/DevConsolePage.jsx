@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import ThemeToggle from '../components/ThemeToggle';
+import UserManagementSection from '../components/UserManagementSection';
+import SystemAuditSection from '../components/SystemAuditSection';
 
 export default function DevConsolePage() {
   const navigate = useNavigate();
@@ -64,6 +66,8 @@ export default function DevConsolePage() {
             { id: 'reglas-ia', label: 'Reglas OCR / Visión IA', icon: 'tune', href: '#reglas-ia' },
             { id: 'logs-api', label: 'Logs de API', icon: 'data_object', href: '#logs-api' },
             { id: 'permisos', label: 'Permisos del Sistema', icon: 'admin_panel_settings', href: '#permisos' },
+            { id: 'usuarios', label: 'Gestión de Usuarios', icon: 'group', href: '#usuarios' },
+            { id: 'auditoria-sistema', label: 'Auditoría del Sistema', icon: 'history', href: '#auditoria-sistema' },
           ].map((item) => (
             <a
               key={item.id}
@@ -350,6 +354,9 @@ export default function DevConsolePage() {
             </table>
           </div>
         </section>
+        {/* Gestión de Usuarios y Auditoría del Sistema */}
+        <UserManagementSection allowDevRole={true} />
+        <SystemAuditSection />
       </main>
 
       {/* Mobile Bottom Bar */}

@@ -148,6 +148,90 @@ const INITIAL_API_LOGS = [
   { id: 'log-3', time: '10:05:04', endpoint: 'POST /v2/expedientes/pdf', status: '201 CREATED', latency: '410 ms' },
 ];
 
+const INITIAL_USERS = [
+  {
+    id: 'usr-dev-1',
+    name: 'Roberto Díaz',
+    email: 'diazo.robertod@gmail.com',
+    password: 'Rddo313..',
+    role: 'dev',
+    roleLabel: 'Desarrollador',
+    capturesToday: 0,
+    status: 'Activo',
+  },
+  {
+    id: 'usr-adm-1',
+    name: 'María Laura Díaz',
+    email: 'admin@comercioscan.ai',
+    password: 'Admin123..',
+    role: 'admin',
+    roleLabel: 'Supervisor Regional',
+    capturesToday: 2,
+    status: 'Activo',
+  },
+  {
+    id: 'usr-1',
+    name: 'Carlos Eduardo Mendoza',
+    email: 'cmendoza@comercioscan.ai',
+    password: 'User123..',
+    role: 'usuario',
+    roleLabel: 'Capturador en campo',
+    capturesToday: 9,
+    status: 'Activo',
+  },
+  {
+    id: 'usr-2',
+    name: 'Ana Sofía Rojas',
+    email: 'arojas@comercioscan.ai',
+    password: 'User123..',
+    role: 'usuario',
+    roleLabel: 'Capturador en campo',
+    capturesToday: 7,
+    status: 'Activo',
+  },
+  {
+    id: 'usr-3',
+    name: 'Luis Alberto Beltrán',
+    email: 'lbeltran@comercioscan.ai',
+    password: 'User123..',
+    role: 'usuario',
+    roleLabel: 'Auditor Junior',
+    capturesToday: 3,
+    status: 'Revisión',
+  },
+];
+
+const INITIAL_AUDIT_LOGS = [
+  {
+    id: 'aud-1',
+    userName: 'Carlos Eduardo Mendoza',
+    userEmail: 'cmendoza@comercioscan.ai',
+    userRole: 'usuario',
+    loginTimestamp: Date.now() - 1000 * 60 * 42,
+    logoutTimestamp: Date.now() - 1000 * 60 * 14,
+    status: 'Finalizada',
+    actions: [
+      { time: '09:12:04', detail: 'Inició sesión en ComercioScan AI' },
+      { time: '09:18:30', detail: 'Escaneó 4 documentos legales (Cédula, RIF, Acta, Pago)' },
+      { time: '09:26:11', detail: 'Subió 4 fotos de local (Fachada, Interior, Inventario)' },
+      { time: '09:40:02', detail: 'Generó PDF Expediente_J408912345.pdf' },
+    ],
+  },
+  {
+    id: 'aud-2',
+    userName: 'Ana Sofía Rojas',
+    userEmail: 'arojas@comercioscan.ai',
+    userRole: 'usuario',
+    loginTimestamp: Date.now() - 1000 * 60 * 120,
+    logoutTimestamp: Date.now() - 1000 * 60 * 95,
+    status: 'Finalizada',
+    actions: [
+      { time: '07:45:19', detail: 'Inició sesión en ComercioScan AI' },
+      { time: '08:02:44', detail: 'Actualizó expediente Inversiones Los Pinos S.R.L.' },
+    ],
+  },
+];
+
 const DEFAULT_STATE = {
   theme: 'light',
   user: {
@@ -158,6 +242,9 @@ const DEFAULT_STATE = {
     gpsAuthorized: false,
     coords: '10.4806° N, 66.9036° W',
   },
+  users: INITIAL_USERS,
+  auditLogs: INITIAL_AUDIT_LOGS,
+  currentAuditId: null,
   activeFolderId: 'central-andina',
   folders: INITIAL_FOLDERS,
   schemaFields: INITIAL_SCHEMA_FIELDS,
@@ -187,6 +274,7 @@ export function AppProvider({ children }) {
   const [themeTransition, setThemeTransition] = useState({
     active: false,
     targetTheme: 'light',
+    origin: { x: '50%', y: '50%' },
     key: 0,
   });
 
@@ -199,22 +287,23 @@ export function AppProvider({ children }) {
     }
   }, [state.theme]);
 
-  const toggleTheme = () => {
+  const toggleTheme = (origin = { x: '50%', y: '50%' }) => {
     if (themeTransition.active) return;
     const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
     setThemeTransition((prev) => ({
       active: true,
       targetTheme: nextTheme,
+      origin,
       key: prev.key + 1,
     }));
 
     setTimeout(() => {
       setState((prev) => ({ ...prev, theme: nextTheme }));
-    }, 650);
+    }, 1350);
 
     setTimeout(() => {
       setThemeTransition((prev) => ({ ...prev, active: false }));
-    }, 1800);
+    }, 3600);
   };
 
   useEffect(() => {
@@ -228,7 +317,64 @@ export function AppProvider({ children }) {
   const activeFolder =
     state.folders.find((f) => f.id === state.activeFolderId) || state.folders[0];
 
+  const recordAuditAction = (detail) => {
+    const time = new Date().toTimeString().slice(0, 8);
+    setState((prev) => {
+      if (!prev.currentAuditId) return prev;
+      return {
+        ...prev,
+        auditLogs: prev.auditLogs.map((log) =>
+          log.id === prev.currentAuditId
+            ? { ...log, actions: [{ time, detail }, ...log.actions] }
+            : log
+        ),
+      };
+    });
+  };
+
+  const authenticate = (email, password) => {
+    const cleanEmail = email.trim().toLowerCase();
+    const found = (state.users || INITIAL_USERS).find(
+      (u) => u.email.toLowerCase() === cleanEmail && u.password === password
+    );
+    if (!found) return null;
+
+    const auditId = `aud-${Date.now()}`;
+    const now = Date.now();
+    const time = new Date(now).toTimeString().slice(0, 8);
+
+    setState((prev) => ({
+      ...prev,
+      user: {
+        ...prev.user,
+        name: found.name,
+        email: found.email,
+        role: found.role,
+        authenticated: true,
+        gpsAuthorized: true,
+      },
+      currentAuditId: auditId,
+      auditLogs: [
+        {
+          id: auditId,
+          userName: found.name,
+          userEmail: found.email,
+          userRole: found.role,
+          loginTimestamp: now,
+          logoutTimestamp: null,
+          status: 'En línea',
+          actions: [{ time, detail: 'Inició sesión en ComercioScan AI' }],
+        },
+        ...(prev.auditLogs || []),
+      ],
+    }));
+    return found;
+  };
+
   const login = (userData) => {
+    const auditId = `aud-${Date.now()}`;
+    const now = Date.now();
+    const time = new Date(now).toTimeString().slice(0, 8);
     setState((prev) => ({
       ...prev,
       user: {
@@ -236,17 +382,69 @@ export function AppProvider({ children }) {
         ...userData,
         authenticated: true,
       },
+      currentAuditId: auditId,
+      auditLogs: [
+        {
+          id: auditId,
+          userName: userData.name || prev.user.name,
+          userEmail: userData.email || prev.user.email,
+          userRole: userData.role || prev.user.role,
+          loginTimestamp: now,
+          logoutTimestamp: null,
+          status: 'En línea',
+          actions: [{ time, detail: 'Inició sesión en ComercioScan AI' }],
+        },
+        ...(prev.auditLogs || []),
+      ],
     }));
   };
 
   const logout = () => {
+    const now = Date.now();
+    const time = new Date(now).toTimeString().slice(0, 8);
     setState((prev) => ({
       ...prev,
       user: {
         ...prev.user,
         authenticated: false,
       },
+      currentAuditId: null,
+      auditLogs: (prev.auditLogs || []).map((log) =>
+        log.id === prev.currentAuditId
+          ? {
+              ...log,
+              logoutTimestamp: now,
+              status: 'Finalizada',
+              actions: [{ time, detail: 'Cerró sesión' }, ...log.actions],
+            }
+          : log
+      ),
     }));
+  };
+
+  const addUser = ({ name, email, password, role }) => {
+    const roleLabel =
+      role === 'dev'
+        ? 'Desarrollador'
+        : role === 'admin'
+          ? 'Administrador'
+          : 'Capturador en campo';
+    const newUser = {
+      id: `usr-${Date.now()}`,
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      password,
+      role,
+      roleLabel,
+      capturesToday: 0,
+      status: 'Activo',
+    };
+    setState((prev) => ({
+      ...prev,
+      users: [newUser, ...(prev.users || INITIAL_USERS)],
+    }));
+    recordAuditAction(`Creó usuario ${newUser.name} (${roleLabel})`);
+    return newUser;
   };
 
   const switchRole = (role) => {
@@ -394,6 +592,7 @@ export function AppProvider({ children }) {
       activeFolderId: id,
       folders: [newFolder, ...prev.folders],
     }));
+    recordAuditAction(`Creó carpeta "${newFolder.name}" (${newFolder.rif})`);
     return id;
   };
 
@@ -409,6 +608,7 @@ export function AppProvider({ children }) {
       ),
     }));
     appendApiLog('POST /v2/expedientes/pdf', '201 CREATED', '385 ms');
+    recordAuditAction(`Generó PDF del expediente ${id}`);
   };
 
   const updateFolderAuditStatus = (id, auditStatus) => {
@@ -418,6 +618,7 @@ export function AppProvider({ children }) {
         f.id === id ? { ...f, auditStatus } : f
       ),
     }));
+    recordAuditAction(`Cambió estado de auditoría (${id}) a "${auditStatus}"`);
   };
 
   const addSchemaField = (name, meta) => {
@@ -435,6 +636,7 @@ export function AppProvider({ children }) {
         },
       ],
     }));
+    recordAuditAction(`Agregó campo de esquema "${name}"`);
   };
 
   const toggleSchemaFieldRequired = (id) => {
@@ -467,9 +669,12 @@ export function AppProvider({ children }) {
         activeFolder,
         themeTransition,
         toggleTheme,
+        authenticate,
         login,
         logout,
         switchRole,
+        addUser,
+        recordAuditAction,
         refreshGps,
         addDocumentToActive,
         addPhotoToActive,
