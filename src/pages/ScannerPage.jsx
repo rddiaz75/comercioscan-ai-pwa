@@ -12,9 +12,52 @@ const DOC_CATEGORIES = [
   { id: 'pago', label: 'Contacto / Pago', icon: 'account_balance' },
 ];
 
+const FIELD_LABELS = {
+  cedula: 'Número de Cédula',
+  nombres: 'Nombres',
+  apellidos: 'Apellidos',
+  nacionalidad: 'Nacionalidad',
+  fechaNacimiento: 'Fecha de Nacimiento',
+  edad: 'Edad',
+  estadoCivil: 'Estado Civil',
+  fechaExpedicion: 'Fecha de Expedición',
+  fechaVencimiento: 'Fecha de Vencimiento',
+  rif: 'Número de RIF',
+  razon: 'Razón Social',
+  acta: 'Registro Mercantil / Acta',
+  telefono: 'Teléfono',
+  correo: 'Correo Electrónico',
+  cuenta: 'Cuenta Bancaria (20 dígitos)',
+};
+
+function ExtractedInputField({ id, label, value, mono = false, onChange }) {
+  return (
+    <div className="flex flex-col gap-xs">
+      <label htmlFor={id} className="font-label text-label-sm text-on-surface-variant">
+        {label}
+      </label>
+      <input
+        id={id}
+        type="text"
+        value={value || ''}
+        placeholder="Sin detectar"
+        onChange={(e) => onChange(e.target.value)}
+        className={`w-full px-sm py-xs rounded bg-surface border border-outline-variant text-on-surface focus:border-primary focus:ring-1 focus:ring-primary ${
+          mono ? 'font-mono text-mono-md tabular-nums' : 'font-body text-body-md'
+        }`}
+      />
+    </div>
+  );
+}
+
 export default function ScannerPage() {
   const navigate = useNavigate();
-  const { activeFolder, addDocumentToActive, clearDocumentsFromActive } = useApp();
+  const {
+    activeFolder,
+    addDocumentToActive,
+    clearDocumentsFromActive,
+    updateActiveForm,
+  } = useApp();
   const fileInputRef = useRef(null);
   const carouselRef = useRef(null);
   const videoRef = useRef(null);
@@ -638,18 +681,27 @@ export default function ScannerPage() {
                     </span>
                   </header>
                   {Object.keys(activeDoc.extractedFields).length > 0 ? (
-                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-sm pt-xs border-t border-primary/20">
-                      {Object.entries(activeDoc.extractedFields).map(([k, v]) => (
-                        <div key={k}>
-                          <dt className="font-label text-label-sm text-on-primary-container/80 uppercase">
-                            {k}
-                          </dt>
-                          <dd className="font-mono text-mono-md text-on-primary-container font-medium break-all">
-                            {v}
-                          </dd>
-                        </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-sm pt-xs border-t border-primary/20">
+                      {Object.entries(activeDoc.extractedFields).map(([k]) => (
+                        <ExtractedInputField
+                          key={k}
+                          id={`active-doc-field-${k}`}
+                          label={FIELD_LABELS[k] || k}
+                          value={activeFolder.formData[k] ?? activeDoc.extractedFields[k]}
+                          mono={[
+                            'cedula',
+                            'rif',
+                            'fechaNacimiento',
+                            'edad',
+                            'fechaExpedicion',
+                            'fechaVencimiento',
+                            'telefono',
+                            'cuenta',
+                          ].includes(k)}
+                          onChange={(val) => updateActiveForm(k, val)}
+                        />
                       ))}
-                    </dl>
+                    </div>
                   ) : (
                     <p className="font-body text-body-sm text-on-primary-container">
                       Documento leído. Revisa el texto OCR completo abajo si no coincide con campos
@@ -719,74 +771,67 @@ export default function ScannerPage() {
                       <span>Extraído</span>
                     </span>
                   </header>
-                  <dl className="grid grid-cols-2 sm:grid-cols-3 gap-md pt-sm border-t border-outline-variant">
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">
-                        Número de Cédula
-                      </dt>
-                      <dd className="font-mono text-mono-md text-on-surface font-medium">
-                        {activeFolder.formData.cedula || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">Nombres</dt>
-                      <dd className="font-body text-body-md text-on-surface font-medium">
-                        {activeFolder.formData.nombres || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">Apellidos</dt>
-                      <dd className="font-body text-body-md text-on-surface font-medium">
-                        {activeFolder.formData.apellidos || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">
-                        Nacionalidad
-                      </dt>
-                      <dd className="font-body text-body-md text-on-surface">
-                        {activeFolder.formData.nacionalidad || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">
-                        Fecha de Nacimiento
-                      </dt>
-                      <dd className="font-mono text-mono-md text-on-surface tabular-nums">
-                        {activeFolder.formData.fechaNacimiento || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">Edad</dt>
-                      <dd className="font-mono text-mono-md text-on-surface tabular-nums">
-                        {activeFolder.formData.edad || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">
-                        Estado Civil
-                      </dt>
-                      <dd className="font-body text-body-md text-on-surface">
-                        {activeFolder.formData.estadoCivil || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">
-                        Fecha de Expedición
-                      </dt>
-                      <dd className="font-mono text-mono-md text-on-surface tabular-nums">
-                        {activeFolder.formData.fechaExpedicion || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">
-                        Fecha de Vencimiento
-                      </dt>
-                      <dd className="font-mono text-mono-md text-on-surface tabular-nums">
-                        {activeFolder.formData.fechaVencimiento || '—'}
-                      </dd>
-                    </div>
-                  </dl>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-md pt-sm border-t border-outline-variant">
+                    <ExtractedInputField
+                      id="scan-cedula"
+                      label="Número de Cédula"
+                      value={activeFolder.formData.cedula}
+                      mono
+                      onChange={(val) => updateActiveForm('cedula', val)}
+                    />
+                    <ExtractedInputField
+                      id="scan-nombres"
+                      label="Nombres"
+                      value={activeFolder.formData.nombres}
+                      onChange={(val) => updateActiveForm('nombres', val)}
+                    />
+                    <ExtractedInputField
+                      id="scan-apellidos"
+                      label="Apellidos"
+                      value={activeFolder.formData.apellidos}
+                      onChange={(val) => updateActiveForm('apellidos', val)}
+                    />
+                    <ExtractedInputField
+                      id="scan-nacionalidad"
+                      label="Nacionalidad"
+                      value={activeFolder.formData.nacionalidad}
+                      onChange={(val) => updateActiveForm('nacionalidad', val)}
+                    />
+                    <ExtractedInputField
+                      id="scan-fnac"
+                      label="Fecha de Nacimiento"
+                      value={activeFolder.formData.fechaNacimiento}
+                      mono
+                      onChange={(val) => updateActiveForm('fechaNacimiento', val)}
+                    />
+                    <ExtractedInputField
+                      id="scan-edad"
+                      label="Edad"
+                      value={activeFolder.formData.edad}
+                      mono
+                      onChange={(val) => updateActiveForm('edad', val)}
+                    />
+                    <ExtractedInputField
+                      id="scan-estcivil"
+                      label="Estado Civil"
+                      value={activeFolder.formData.estadoCivil}
+                      onChange={(val) => updateActiveForm('estadoCivil', val)}
+                    />
+                    <ExtractedInputField
+                      id="scan-fexp"
+                      label="Fecha de Expedición"
+                      value={activeFolder.formData.fechaExpedicion}
+                      mono
+                      onChange={(val) => updateActiveForm('fechaExpedicion', val)}
+                    />
+                    <ExtractedInputField
+                      id="scan-fven"
+                      label="Fecha de Vencimiento"
+                      value={activeFolder.formData.fechaVencimiento}
+                      mono
+                      onChange={(val) => updateActiveForm('fechaVencimiento', val)}
+                    />
+                  </div>
                 </article>
               )}
 
@@ -810,20 +855,21 @@ export default function ScannerPage() {
                       <span>Extraído</span>
                     </span>
                   </header>
-                  <dl className="grid grid-cols-1 gap-md pt-sm border-t border-outline-variant">
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">Razón Social</dt>
-                      <dd className="font-body text-body-md text-on-surface font-medium">
-                        {activeFolder.formData.razon}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">Número de RIF</dt>
-                      <dd className="font-mono text-mono-md text-on-surface tabular-nums">
-                        {activeFolder.formData.rif}
-                      </dd>
-                    </div>
-                  </dl>
+                  <div className="grid grid-cols-1 gap-md pt-sm border-t border-outline-variant">
+                    <ExtractedInputField
+                      id="scan-razon"
+                      label="Razón Social"
+                      value={activeFolder.formData.razon}
+                      onChange={(val) => updateActiveForm('razon', val)}
+                    />
+                    <ExtractedInputField
+                      id="scan-rif"
+                      label="Número de RIF"
+                      value={activeFolder.formData.rif}
+                      mono
+                      onChange={(val) => updateActiveForm('rif', val)}
+                    />
+                  </div>
                 </article>
               )}
 
@@ -847,16 +893,15 @@ export default function ScannerPage() {
                       <span>Extraído</span>
                     </span>
                   </header>
-                  <dl className="grid grid-cols-1 gap-md pt-sm border-t border-outline-variant">
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">
-                        Registro Mercantil
-                      </dt>
-                      <dd className="font-mono text-mono-md text-on-surface">
-                        {activeFolder.formData.acta}
-                      </dd>
-                    </div>
-                  </dl>
+                  <div className="grid grid-cols-1 gap-md pt-sm border-t border-outline-variant">
+                    <ExtractedInputField
+                      id="scan-acta"
+                      label="Registro Mercantil / Acta Constitutiva"
+                      value={activeFolder.formData.acta}
+                      mono
+                      onChange={(val) => updateActiveForm('acta', val)}
+                    />
+                  </div>
                 </article>
               )}
 
@@ -882,28 +927,30 @@ export default function ScannerPage() {
                       <span>Extraído</span>
                     </span>
                   </header>
-                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-md pt-sm border-t border-outline-variant">
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">Teléfono</dt>
-                      <dd className="font-mono text-mono-md text-on-surface tabular-nums">
-                        {activeFolder.formData.telefono}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="font-label text-label-sm text-on-surface-variant">Correo</dt>
-                      <dd className="font-body text-body-md text-on-surface truncate">
-                        {activeFolder.formData.correo}
-                      </dd>
-                    </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-md pt-sm border-t border-outline-variant">
+                    <ExtractedInputField
+                      id="scan-telefono"
+                      label="Teléfono"
+                      value={activeFolder.formData.telefono}
+                      mono
+                      onChange={(val) => updateActiveForm('telefono', val)}
+                    />
+                    <ExtractedInputField
+                      id="scan-correo"
+                      label="Correo Electrónico"
+                      value={activeFolder.formData.correo}
+                      onChange={(val) => updateActiveForm('correo', val)}
+                    />
                     <div className="sm:col-span-2">
-                      <dt className="font-label text-label-sm text-on-surface-variant">
-                        Cuenta Bancaria (20 dígitos)
-                      </dt>
-                      <dd className="font-mono text-mono-md text-on-surface tabular-nums">
-                        {activeFolder.formData.cuenta}
-                      </dd>
+                      <ExtractedInputField
+                        id="scan-cuenta"
+                        label="Cuenta Bancaria (20 dígitos)"
+                        value={activeFolder.formData.cuenta}
+                        mono
+                        onChange={(val) => updateActiveForm('cuenta', val)}
+                      />
                     </div>
-                  </dl>
+                  </div>
                 </article>
               )}
             </section>
