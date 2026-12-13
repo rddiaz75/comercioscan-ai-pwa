@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppShell from '../components/AppShell';
 import { SAMPLE_IMAGES, useApp } from '../context/AppContext';
@@ -12,18 +12,60 @@ const DOC_CATEGORIES = [
 
 export default function ScannerPage() {
   const navigate = useNavigate();
-  const { activeFolder, addDocumentToActive } = useApp();
+  const { activeFolder, addDocumentToActive, clearDocumentsFromActive } = useApp();
   const fileInputRef = useRef(null);
+  const carouselRef = useRef(null);
 
   const [mainTab, setMainTab] = useState('docs'); // 'docs' | 'local'
   const [selectedDocType, setSelectedDocType] = useState('cedula');
+  const [activeDocIndex, setActiveDocIndex] = useState(0);
   const [isScanning, setIsScanning] = useState(false);
   const [scanToast, setScanToast] = useState('');
+
+  const docs = activeFolder.documents || [];
 
   const totalPhotos =
     (activeFolder.photos?.fachada?.length || 0) +
     (activeFolder.photos?.interior?.length || 0) +
     (activeFolder.photos?.inventario?.length || 0);
+
+  // Mantener índice válido cuando cambia el lote
+  useEffect(() => {
+    if (docs.length === 0) {
+      setActiveDocIndex(0);
+    } else if (activeDocIndex >= docs.length) {
+      setActiveDocIndex(docs.length - 1);
+    }
+  }, [docs.length, activeDocIndex]);
+
+  // Sincronizar sub-tab de tipo con el documento visible en el visor
+  useEffect(() => {
+    const current = docs[activeDocIndex];
+    if (current?.type) {
+      setSelectedDocType(current.type);
+    }
+  }, [activeDocIndex, docs]);
+
+  const scrollToDoc = (index) => {
+    if (!carouselRef.current || docs.length === 0) return;
+    const bounded = Math.max(0, Math.min(index, docs.length - 1));
+    setActiveDocIndex(bounded);
+    const width = carouselRef.current.clientWidth;
+    carouselRef.current.scrollTo({
+      left: bounded * width,
+      behavior: 'smooth',
+    });
+  };
+
+  const handleCarouselScroll = () => {
+    if (!carouselRef.current || docs.length === 0) return;
+    const { scrollLeft, clientWidth } = carouselRef.current;
+    if (clientWidth === 0) return;
+    const idx = Math.round(scrollLeft / clientWidth);
+    if (idx !== activeDocIndex && idx >= 0 && idx < docs.length) {
+      setActiveDocIndex(idx);
+    }
+  };
 
   const triggerSimulatedCapture = () => {
     setIsScanning(true);
@@ -33,42 +75,77 @@ export default function ScannerPage() {
       const newDoc = {
         id: `doc-${Date.now()}`,
         type: cat.id,
-        name: `captura_${cat.id}_${activeFolder.documents.length + 1}.jpg`,
+        name: `captura_${cat.id}_${docs.length + 1}.jpg`,
         label: `${cat.label} · 98%`,
         icon: cat.icon,
+        previewUrl: SAMPLE_IMAGES.docsCamera,
+        isPdf: false,
       };
+      const nextIdx = docs.length;
       addDocumentToActive(newDoc);
       setIsScanning(false);
       setScanToast(`Documento "${newDoc.name}" clasificado y extraído por IA.`);
+      setTimeout(() => scrollToDoc(nextIdx), 80);
     }, 650);
   };
 
-  const handleFilesSelected = (e) => {
+  const readFileAsDataUrl = (file) =>
+    new Promise((resolve) => {
+      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+        resolve({ previewUrl: null, isPdf: true });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () =>
+        resolve({
+          previewUrl: typeof reader.result === 'string' ? reader.result : SAMPLE_IMAGES.docsCamera,
+          isPdf: false,
+        });
+      reader.onerror = () => resolve({ previewUrl: SAMPLE_IMAGES.docsCamera, isPdf: false });
+      reader.readAsDataURL(file);
+    });
+
+  const handleFilesSelected = async (e) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
     setIsScanning(true);
-    setTimeout(() => {
-      files.forEach((file, idx) => {
-        const lower = file.name.toLowerCase();
-        let type = 'rif';
-        if (lower.includes('ced') || lower.includes('id')) type = 'cedula';
-        else if (lower.includes('acta') || lower.includes('reg')) type = 'acta';
-        else if (lower.includes('pag') || lower.includes('ban') || lower.includes('cta')) type = 'pago';
-        const cat = DOC_CATEGORIES.find((c) => c.id === type) || DOC_CATEGORIES[1];
+    setScanToast('');
 
-        addDocumentToActive({
-          id: `doc-${Date.now()}-${idx}`,
-          type: cat.id,
-          name: file.name,
-          label: `${cat.label} · 97%`,
-          icon: cat.icon,
-        });
+    const startIdx = docs.length;
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const lower = file.name.toLowerCase();
+      let type = 'rif';
+      if (lower.includes('ced') || lower.includes('id')) type = 'cedula';
+      else if (lower.includes('acta') || lower.includes('reg')) type = 'acta';
+      else if (lower.includes('pag') || lower.includes('ban') || lower.includes('cta')) type = 'pago';
+      const cat = DOC_CATEGORIES.find((c) => c.id === type) || DOC_CATEGORIES[1];
+
+      const { previewUrl, isPdf } = await readFileAsDataUrl(file);
+      addDocumentToActive({
+        id: `doc-${Date.now()}-${i}`,
+        type: cat.id,
+        name: file.name,
+        label: `${cat.label} · 97%`,
+        icon: cat.icon,
+        previewUrl,
+        isPdf,
       });
-      setIsScanning(false);
-      setScanToast(`${files.length} archivo(s) procesado(s) y clasificado(s) por IA.`);
-      e.target.value = '';
-    }, 600);
+    }
+
+    setIsScanning(false);
+    setScanToast(`${files.length} archivo(s) procesado(s) y mostrado(s) en el OCR en vivo.`);
+    e.target.value = '';
+    setTimeout(() => scrollToDoc(startIdx), 100);
   };
+
+  const handleClearDocs = () => {
+    clearDocumentsFromActive();
+    setActiveDocIndex(0);
+    setScanToast('Lote de documentos limpiado.');
+  };
+
+  const activeDoc = docs[activeDocIndex];
 
   return (
     <AppShell subtitle="Paso 1 de 2 · Escáner Inteligente">
@@ -122,28 +199,96 @@ export default function ScannerPage() {
         {/* PANEL 1: DOCUMENTOS LEGALES */}
         {mainTab === 'docs' ? (
           <div className="mt-lg grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
-            {/* Left: Camera & Upload */}
+            {/* Left: OCR en vivo (Visor uno a uno con scroll) & Controls */}
             <section className="lg:col-span-6 flex flex-col gap-md">
               <div className="relative rounded-lg overflow-hidden bg-secondary border border-outline-variant">
-                <img
-                  src={SAMPLE_IMAGES.docsCamera}
-                  alt="Vista previa de cámara enfocando RIF y Cédula de Identidad"
-                  className="w-full aspect-video object-cover"
-                />
-                <div className="absolute inset-lg border-2 border-dashed border-on-primary rounded pointer-events-none overflow-hidden">
+                {/* Scrollable 1-by-1 Document Viewer */}
+                <div
+                  ref={carouselRef}
+                  onScroll={handleCarouselScroll}
+                  className="flex overflow-x-auto snap-x snap-mandatory scroll-smooth"
+                  style={{ scrollbarWidth: 'thin' }}
+                >
+                  {docs.length > 0 ? (
+                    docs.map((doc, idx) => {
+                      const imgSrc = doc.previewUrl || SAMPLE_IMAGES.docsCamera;
+                      const isPdfFile = doc.isPdf || doc.name.toLowerCase().endsWith('.pdf');
+                      return (
+                        <div
+                          key={doc.id}
+                          className="w-full shrink-0 snap-center relative aspect-video bg-secondary flex items-center justify-center"
+                        >
+                          {isPdfFile ? (
+                            <div className="w-full h-full flex flex-col items-center justify-center gap-sm p-lg bg-surface-container-low text-on-surface">
+                              <span
+                                className="material-symbols-outlined text-primary text-display-md"
+                                aria-hidden="true"
+                              >
+                                picture_as_pdf
+                              </span>
+                              <p className="font-title text-title-md text-center truncate max-w-full">
+                                {doc.name}
+                              </p>
+                              <span className="px-sm py-xs rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm">
+                                {doc.label} · PDF listo para OCR
+                              </span>
+                            </div>
+                          ) : (
+                            <img
+                              src={imgSrc}
+                              alt={`Vista OCR de ${doc.name}`}
+                              className="w-full h-full object-cover"
+                            />
+                          )}
+
+                          {/* Overlay nombre documento */}
+                          <div className="absolute bottom-md left-md max-w-[65%]">
+                            <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-secondary/90 text-on-secondary font-mono text-label-sm truncate max-w-full">
+                              <span>
+                                {idx + 1}/{docs.length} · {doc.name}
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className="w-full shrink-0 aspect-video flex flex-col items-center justify-center gap-sm p-lg text-secondary-container">
+                      <span className="material-symbols-outlined text-display-md" aria-hidden="true">
+                        document_scanner
+                      </span>
+                      <p className="font-body text-body-md text-center">
+                        Lote vacío. Captura o sube documentos para verlos en el OCR en vivo.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* OCR Alignment Frame Overlay */}
+                <div className="absolute inset-lg border-2 border-dashed border-on-primary/70 rounded pointer-events-none overflow-hidden">
                   {isScanning && (
                     <div className="w-full h-1 bg-tertiary shadow-[0_0_12px_#047857] animate-scan-line" />
                   )}
                 </div>
-                <div className="absolute top-md left-md">
+
+                {/* Top Left OCR Pill */}
+                <div className="absolute top-md left-md pointer-events-none">
                   <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-secondary text-on-secondary font-label text-label-sm">
                     <span className="material-symbols-outlined text-body-md" aria-hidden="true">
                       center_focus_strong
                     </span>
-                    <span>{isScanning ? 'Procesando OCR IA...' : 'OCR en vivo · RIF / Cédula'}</span>
+                    <span>
+                      {isScanning
+                        ? 'Procesando OCR IA...'
+                        : activeDoc
+                          ? `OCR en vivo · ${activeDoc.label}`
+                          : 'OCR en vivo · En espera'}
+                    </span>
                   </span>
                 </div>
-                <div className="absolute bottom-md right-md">
+
+                {/* Bottom Right Focus Pill */}
+                <div className="absolute bottom-md right-md pointer-events-none">
                   <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-tertiary text-on-tertiary font-label text-label-sm">
                     <span
                       className="material-symbols-outlined text-body-md"
@@ -155,14 +300,65 @@ export default function ScannerPage() {
                     <span>Enfoque óptimo</span>
                   </span>
                 </div>
+
+                {/* Prev / Next Arrows for 1-by-1 Navigation */}
+                {docs.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => scrollToDoc(activeDocIndex - 1)}
+                      disabled={activeDocIndex === 0}
+                      aria-label="Documento anterior"
+                      className="absolute left-sm top-1/2 -translate-y-1/2 w-xl h-xl rounded-full bg-secondary/80 text-on-secondary flex items-center justify-center hover:bg-secondary disabled:opacity-30 transition-opacity"
+                    >
+                      <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                        chevron_left
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollToDoc(activeDocIndex + 1)}
+                      disabled={activeDocIndex === docs.length - 1}
+                      aria-label="Siguiente documento"
+                      className="absolute right-sm top-1/2 -translate-y-1/2 w-xl h-xl rounded-full bg-secondary/80 text-on-secondary flex items-center justify-center hover:bg-secondary disabled:opacity-30 transition-opacity"
+                    >
+                      <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                        chevron_right
+                      </span>
+                    </button>
+                  </>
+                )}
               </div>
 
-              <div className="grid grid-cols-2 gap-md">
+              {/* Paginador rápido de documentos */}
+              {docs.length > 0 && (
+                <div className="flex items-center justify-between gap-sm px-xs">
+                  <span className="font-label text-label-sm text-on-surface-variant tabular-nums">
+                    Mostrando documento {activeDocIndex + 1} de {docs.length} (desliza o usa las flechas)
+                  </span>
+                  <div className="flex items-center gap-xs">
+                    {docs.map((d, idx) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => scrollToDoc(idx)}
+                        aria-label={`Ver documento ${idx + 1}`}
+                        className={`h-2 rounded-full transition-all ${
+                          idx === activeDocIndex ? 'w-5 bg-primary' : 'w-2 bg-outline-variant'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Controles: Capturar, Subir varios, Limpiar */}
+              <div className="grid grid-cols-3 gap-sm">
                 <button
                   type="button"
                   disabled={isScanning}
                   onClick={triggerSimulatedCapture}
-                  className="inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container disabled:opacity-60 transition-colors duration-state-change"
+                  className="inline-flex items-center justify-center gap-xs px-md py-md rounded bg-primary text-on-primary font-label text-label-md hover:bg-on-primary-container disabled:opacity-60 transition-colors duration-state-change"
                 >
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     photo_camera
@@ -172,12 +368,12 @@ export default function ScannerPage() {
 
                 <label
                   htmlFor="multi-file-input"
-                  className="cursor-pointer inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-surface-container-lowest text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-low transition-colors duration-state-change"
+                  className="cursor-pointer inline-flex items-center justify-center gap-xs px-md py-md rounded bg-surface-container-lowest text-on-surface border border-outline-variant font-label text-label-md hover:bg-surface-container-low transition-colors duration-state-change"
                 >
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     upload_file
                   </span>
-                  <span>Subir varios</span>
+                  <span>Subir</span>
                 </label>
                 <input
                   ref={fileInputRef}
@@ -188,11 +384,23 @@ export default function ScannerPage() {
                   onChange={handleFilesSelected}
                   className="sr-only"
                 />
+
+                <button
+                  type="button"
+                  onClick={handleClearDocs}
+                  disabled={docs.length === 0}
+                  className="inline-flex items-center justify-center gap-xs px-md py-md rounded bg-error-container text-on-error-container border border-error/20 font-label text-label-md hover:opacity-90 disabled:opacity-40 transition-opacity"
+                >
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    delete_sweep
+                  </span>
+                  <span>Limpiar</span>
+                </button>
               </div>
 
               <p className="font-body text-body-sm text-on-surface-variant">
-                Puedes cargar múltiples archivos (JPG, PNG, PDF) o fotos en lote. La IA clasifica
-                cada documento automáticamente.
+                Puedes cargar múltiples archivos (JPG, PNG, PDF) o capturar en lote. Desliza en el
+                visor para revisar cada documento uno a uno.
               </p>
             </section>
 
@@ -205,7 +413,7 @@ export default function ScannerPage() {
                     role="status"
                     className="inline-flex items-center justify-center min-w-xl h-xl px-sm rounded-full bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums"
                   >
-                    {activeFolder.documents.length}
+                    {docs.length}
                   </span>
                 </div>
                 <span className="font-body text-body-sm text-on-surface-variant">
@@ -231,34 +439,41 @@ export default function ScannerPage() {
                   </span>
                 </div>
                 <ul className="flex flex-col gap-xs max-h-48 overflow-y-auto">
-                  {activeFolder.documents.map((doc) => (
-                    <li
-                      key={doc.id}
-                      className="flex items-center justify-between gap-sm px-sm py-xs rounded-sm bg-surface-container-lowest border border-outline-variant"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setSelectedDocType(doc.type)}
-                        className="flex items-center gap-sm text-left flex-1 min-w-0"
+                  {docs.map((doc, idx) => {
+                    const isCurrent = idx === activeDocIndex;
+                    return (
+                      <li
+                        key={doc.id}
+                        className={`flex items-center justify-between gap-sm px-sm py-xs rounded-sm border transition-colors ${
+                          isCurrent
+                            ? 'bg-primary-container border-primary'
+                            : 'bg-surface-container-lowest border-outline-variant'
+                        }`}
                       >
-                        <span
-                          className="material-symbols-outlined text-primary text-title-md shrink-0"
-                          aria-hidden="true"
+                        <button
+                          type="button"
+                          onClick={() => scrollToDoc(idx)}
+                          className="flex items-center gap-sm text-left flex-1 min-w-0"
                         >
-                          {doc.icon}
+                          <span
+                            className="material-symbols-outlined text-primary text-title-md shrink-0"
+                            aria-hidden="true"
+                          >
+                            {doc.icon}
+                          </span>
+                          <span className="font-body text-body-sm text-on-surface truncate">
+                            {doc.name}
+                          </span>
+                        </button>
+                        <span className="px-sm py-xs rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm shrink-0">
+                          {doc.label}
                         </span>
-                        <span className="font-body text-body-sm text-on-surface truncate">
-                          {doc.name}
-                        </span>
-                      </button>
-                      <span className="px-sm py-xs rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm shrink-0">
-                        {doc.label}
-                      </span>
-                    </li>
-                  ))}
-                  {activeFolder.documents.length === 0 && (
+                      </li>
+                    );
+                  })}
+                  {docs.length === 0 && (
                     <li className="text-body-sm text-on-surface-variant py-sm text-center">
-                      No hay documentos aún. Usa Capturar o Subir varios.
+                      No hay documentos en el lote. Usa Capturar o Subir.
                     </li>
                   )}
                 </ul>

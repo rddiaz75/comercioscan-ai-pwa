@@ -501,6 +501,19 @@ export function AppProvider({ children }) {
       ),
     }));
     appendApiLog('POST /v2/ocr/extract-batch', '200 OK', `${190 + Math.floor(Math.random() * 90)} ms`);
+    recordAuditAction(`Escaneó/subió documento "${doc.name}"`);
+  };
+
+  const clearDocumentsFromActive = () => {
+    setState((prev) => ({
+      ...prev,
+      folders: prev.folders.map((f) =>
+        f.id === prev.activeFolderId
+          ? { ...f, documents: [], updatedAt: 'Ahora' }
+          : f
+      ),
+    }));
+    recordAuditAction('Limpió el lote de documentos del escáner');
   };
 
   const addPhotoToActive = (category, photo) => {
@@ -677,6 +690,7 @@ export function AppProvider({ children }) {
         recordAuditAction,
         refreshGps,
         addDocumentToActive,
+        clearDocumentsFromActive,
         addPhotoToActive,
         removePhotoFromActive,
         updateActiveForm,
