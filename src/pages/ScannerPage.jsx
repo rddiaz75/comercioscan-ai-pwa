@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppShell from '../components/AppShell';
 import { SAMPLE_IMAGES, useApp } from '../context/AppContext';
-import { parseDocumentFields, runOcrOnImage } from '../utils/ocrEngine';
+import { parseDocumentFields, processPdfFile, runOcrOnImage } from '../utils/ocrEngine';
 
 const DOC_CATEGORIES = [
   { id: 'cedula', label: 'Cédula', icon: 'badge' },
@@ -180,23 +180,45 @@ export default function ScannerPage() {
       const file = files[i];
       const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
       if (isPdf) {
-        const lower = file.name.toLowerCase();
-        let type = 'rif';
-        if (lower.includes('acta') || lower.includes('reg')) type = 'acta';
-        else if (lower.includes('ced')) type = 'cedula';
-        const cat = DOC_CATEGORIES.find((c) => c.id === type) || DOC_CATEGORIES[1];
+        setIsScanning(true);
+        setOcrProgress(0);
+        setScanToast('');
+        try {
+          const { rawText, confidence, previewUrl, pageCount } = await processPdfFile(
+            file,
+            setOcrProgress
+          );
+          const { type, extractedFields } = parseDocumentFields(rawText, file.name);
+          const cat = DOC_CATEGORIES.find((c) => c.id === type) || DOC_CATEGORIES[1];
 
-        addDocumentToActive({
-          id: `doc-${Date.now()}-${i}`,
-          type: cat.id,
-          name: file.name,
-          label: `${cat.label} · PDF`,
-          icon: cat.icon,
-          previewUrl: null,
-          isPdf: true,
-          rawText: 'Archivo PDF adjunto. Para OCR automático en el navegador, sube o captura una imagen (JPG/PNG).',
-        });
-        setScanToast(`PDF "${file.name}" adjuntado al expediente.`);
+          const newDoc = {
+            id: `doc-${Date.now()}-${i}`,
+            type: cat.id,
+            name: file.name,
+            label: `${cat.label} · ${confidence}%`,
+            icon: cat.icon,
+            previewUrl,
+            isPdf: true,
+            pageCount,
+            rawText: rawText || '(No se detectó texto en el PDF)',
+            confidence,
+            extractedFields,
+          };
+          const nextIdx = docs.length + i;
+          addDocumentToActive(newDoc, extractedFields);
+          const count = Object.keys(extractedFields).length;
+          setScanToast(
+            count > 0
+              ? `PDF "${file.name}" (${pageCount} pág.) escaneado: ${count} campo(s) extraído(s).`
+              : `PDF "${file.name}" (${pageCount} pág.) escaneado (confianza ${confidence}%).`
+          );
+          setTimeout(() => scrollToDoc(nextIdx), 100);
+        } catch {
+          setScanToast(`No se pudo procesar el PDF "${file.name}".`);
+        } finally {
+          setIsScanning(false);
+          setOcrProgress(0);
+        }
       } else {
         const dataUrl = await readFileAsDataUrl(file);
         if (dataUrl) {
@@ -327,7 +349,7 @@ export default function ScannerPage() {
                             key={doc.id}
                             className="w-full shrink-0 snap-center relative aspect-video bg-secondary flex items-center justify-center"
                           >
-                            {isPdfFile ? (
+                            {isPdfFile && !doc.previewUrl ? (
                               <div className="w-full h-full flex flex-col items-center justify-center gap-sm p-lg bg-surface-container-low text-on-surface">
                                 <span
                                   className="material-symbols-outlined text-primary text-display-md"
@@ -602,9 +624,45 @@ export default function ScannerPage() {
                 </ul>
               </div>
 
+              {/* Datos extraídos del documento activo */}
+              {activeDoc?.extractedFields && (
+                <article className="bg-primary-container border border-primary/40 rounded-md p-md flex flex-col gap-sm">
+                  <header className="flex items-center justify-between gap-sm">
+                    <span className="font-label text-label-md text-on-primary-container">
+                      Extraído de: {activeDoc.name}
+                    </span>
+                    <span className="px-sm py-xs rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm">
+                      {activeDoc.label}
+                    </span>
+                  </header>
+                  {Object.keys(activeDoc.extractedFields).length > 0 ? (
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-sm pt-xs border-t border-primary/20">
+                      {Object.entries(activeDoc.extractedFields).map(([k, v]) => (
+                        <div key={k}>
+                          <dt className="font-label text-label-sm text-on-primary-container/80 uppercase">
+                            {k}
+                          </dt>
+                          <dd className="font-mono text-mono-md text-on-primary-container font-medium break-all">
+                            {v}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <p className="font-body text-body-sm text-on-primary-container">
+                      Documento leído. Revisa el texto OCR completo abajo si no coincide con campos
+                      estándar (RIF, Cédula, Cuenta, Teléfono, Correo).
+                    </p>
+                  )}
+                </article>
+              )}
+
               {/* Texto OCR crudo del documento activo */}
               {activeDoc?.rawText && (
-                <details className="bg-surface-container-lowest border border-outline-variant rounded-md overflow-hidden">
+                <details
+                  open
+                  className="bg-surface-container-lowest border border-outline-variant rounded-md overflow-hidden"
+                >
                   <summary className="cursor-pointer px-md py-sm bg-surface-container-low font-label text-label-sm text-on-surface flex items-center justify-between">
                     <span>Ver texto OCR extraído de "{activeDoc.name}"</span>
                     <span className="material-symbols-outlined text-body-md" aria-hidden="true">
