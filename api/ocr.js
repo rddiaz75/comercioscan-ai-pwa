@@ -90,6 +90,7 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura:
           generationConfig: {
             temperature: 0.1,
             responseMimeType: 'application/json',
+            thinkingConfig: { thinkingBudget: 0 },
           },
         }),
       }
