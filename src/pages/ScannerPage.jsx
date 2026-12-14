@@ -3,7 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import AppShell from '../components/AppShell';
 import DocumentCropModal from '../components/DocumentCropModal';
 import { SAMPLE_IMAGES, useApp } from '../context/AppContext';
-import { parseDocumentFields, processPdfFile, runOcrOnImage } from '../utils/ocrEngine';
+import {
+  parseDocumentFields,
+  processPdfFile,
+  runCloudAiOcr,
+} from '../utils/ocrEngine';
 
 const DOC_CATEGORIES = [
   { id: 'cedula', label: 'Cédula', icon: 'badge' },
@@ -163,18 +167,19 @@ export default function ScannerPage() {
     setOcrProgress(0);
     setScanToast('');
     try {
-      const { rawText, confidence } = await runOcrOnImage(imageDataUrl, setOcrProgress);
-      const { type, extractedFields } = parseDocumentFields(rawText, fileName);
+      const result = await runCloudAiOcr(imageDataUrl, fileName, setOcrProgress);
+      const { type, extractedFields, rawText, confidence, provider, fallbackReason } = result;
       const cat = DOC_CATEGORIES.find((c) => c.id === type) || DOC_CATEGORIES[1];
 
       const newDoc = {
         id: `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         type: cat.id,
         name: fileName,
-        label: `${cat.label} · ${confidence || 85}%`,
+        label: `${cat.label} · ${confidence}%`,
         icon: cat.icon,
         previewUrl: imageDataUrl,
         isPdf: false,
+        provider,
         rawText: rawText || '(No se detectó texto legible en la imagen)',
         confidence: confidence || 85,
         extractedFields,
@@ -183,10 +188,11 @@ export default function ScannerPage() {
       const nextIdx = docs.length;
       addDocumentToActive(newDoc, extractedFields);
       const detectedCount = Object.keys(extractedFields).length;
+      const engineTag = provider === 'gemini-vision' ? 'Gemini Vision IA' : 'OCR local';
       setScanToast(
         detectedCount > 0
-          ? `OCR completado en "${fileName}": ${detectedCount} campo(s) extraído(s) y cargados al formulario.`
-          : `OCR completado en "${fileName}" (confianza ${confidence}%). Revisa el texto extraído.`
+          ? `${engineTag} en "${fileName}": ${detectedCount} campo(s) extraído(s).${fallbackReason ? ` (${fallbackReason})` : ''}`
+          : `${engineTag} en "${fileName}" (${confidence}%).${fallbackReason ? ` (${fallbackReason})` : ''}`
       );
       setTimeout(() => scrollToDoc(nextIdx), 100);
     } catch {
@@ -230,11 +236,11 @@ export default function ScannerPage() {
         setOcrProgress(0);
         setScanToast('');
         try {
-          const { rawText, confidence, previewUrl, pageCount } = await processPdfFile(
-            file,
-            setOcrProgress
-          );
-          const { type, extractedFields } = parseDocumentFields(rawText, file.name);
+          const { rawText, confidence, previewUrl, pageCount, cloudFields, cloudType } =
+            await processPdfFile(file, setOcrProgress);
+          const parsedLocal = parseDocumentFields(rawText, file.name);
+          const type = cloudType || parsedLocal.type;
+          const extractedFields = cloudFields || parsedLocal.extractedFields;
           const cat = DOC_CATEGORIES.find((c) => c.id === type) || DOC_CATEGORIES[1];
 
           const newDoc = {
@@ -477,7 +483,9 @@ export default function ScannerPage() {
                       >
                         check_circle
                       </span>
-                      <span>Tesseract OCR</span>
+                      <span>
+                        {activeDoc?.provider === 'gemini-vision' ? 'Gemini Vision IA' : 'OCR Híbrido IA'}
+                      </span>
                     </span>
                   </div>
                 )}

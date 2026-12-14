@@ -55,6 +55,93 @@ export async function runOcrOnImage(imageSource, onProgress) {
   return { rawText, confidence };
 }
 
+function resizeForCloudUpload(dataUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 1600;
+      let width = img.width;
+      let height = img.height;
+      if (width > maxDim || height > maxDim) {
+        const ratio = Math.min(maxDim / width, maxDim / height);
+        width = Math.round(width * ratio);
+        height = Math.round(height * ratio);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL('image/jpeg', 0.86));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+export async function runCloudAiOcr(imageDataUrl, fileName = 'documento.jpg', onProgress) {
+  onProgress?.(20);
+  try {
+    const compressed = await resizeForCloudUpload(imageDataUrl);
+    onProgress?.(45);
+
+    const resp = await fetch('/api/ocr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64: compressed,
+        mimeType: 'image/jpeg',
+        fileName,
+      }),
+    });
+
+    if (resp.ok) {
+      const data = await resp.json();
+      onProgress?.(100);
+      const fields = { ...(data.extractedFields || {}) };
+      if (fields.fechaNacimiento && !fields.edad) {
+        const computedAge = calculateAgeFromDate(fields.fechaNacimiento);
+        if (computedAge) fields.edad = computedAge;
+      }
+      return {
+        provider: 'gemini-vision',
+        type: data.type || 'rif',
+        confidence: data.confidence || 98,
+        rawText: data.rawText || '',
+        extractedFields: fields,
+      };
+    }
+
+    const errJson = await resp.json().catch(() => ({}));
+    const fallbackReason =
+      errJson?.error === 'GEMINI_API_KEY_MISSING'
+        ? 'Falta GEMINI_API_KEY en Vercel; usando OCR local.'
+        : 'Usando OCR local.';
+
+    const local = await runOcrOnImage(imageDataUrl, (p) => onProgress?.(45 + Math.round(p * 0.55)));
+    const parsed = parseDocumentFields(local.rawText, fileName);
+    return {
+      provider: 'tesseract-local',
+      fallbackReason,
+      type: parsed.type,
+      confidence: local.confidence || 85,
+      rawText: local.rawText,
+      extractedFields: parsed.extractedFields,
+    };
+  } catch {
+    const local = await runOcrOnImage(imageDataUrl, (p) => onProgress?.(45 + Math.round(p * 0.55)));
+    const parsed = parseDocumentFields(local.rawText, fileName);
+    return {
+      provider: 'tesseract-local',
+      fallbackReason: 'Sin conexión a la nube; usando OCR local.',
+      type: parsed.type,
+      confidence: local.confidence || 85,
+      rawText: local.rawText,
+      extractedFields: parsed.extractedFields,
+    };
+  }
+}
+
 export async function processPdfFile(file, onProgress) {
   const arrayBuffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
@@ -82,16 +169,18 @@ export async function processPdfFile(file, onProgress) {
 
   extractedText = extractedText.trim();
 
-  // Si es PDF escaneado (sin texto seleccionable), ejecutar Tesseract OCR sobre el render
+  // Si es PDF escaneado (sin texto seleccionable), ejecutar OCR en la nube (con fallback local)
   if (extractedText.length < 25) {
-    const ocrResult = await runOcrOnImage(previewUrl, (p) => {
+    const ocrResult = await runCloudAiOcr(previewUrl, file.name, (p) => {
       onProgress?.(40 + Math.round(p * 0.6));
     });
     return {
       rawText: ocrResult.rawText,
-      confidence: ocrResult.confidence || 85,
+      confidence: ocrResult.confidence || 90,
       previewUrl,
       pageCount: pdf.numPages,
+      cloudFields: ocrResult.provider === 'gemini-vision' ? ocrResult.extractedFields : null,
+      cloudType: ocrResult.provider === 'gemini-vision' ? ocrResult.type : null,
     };
   }
 
