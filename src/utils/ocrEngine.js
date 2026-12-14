@@ -27,7 +27,7 @@ function preprocessImageForOcr(dataUrl) {
       canvas.width = width;
       canvas.height = height;
       const ctx = canvas.getContext('2d');
-      ctx.filter = 'grayscale(100%) contrast(125%)';
+      ctx.filter = 'grayscale(100%) contrast(115%) brightness(106%)';
       ctx.drawImage(img, 0, 0, width, height);
       resolve(canvas.toDataURL('image/png'));
     };
@@ -127,17 +127,47 @@ function calculateAgeFromDate(dateStr) {
   return `${age} años`;
 }
 
+const NOISE_WORDS_REGEX =
+  /\b(rep[uú]blica|bolivariana|venezuela|c[eé]dula|identidad|ministerio|poder|popular|saime|director|venezolan[oa]|extranjer[oa]|solter[oa]|casad[oa]|divorciad[oa]|viud[oa]|concubin[oa]|firma|titular|fecha|nacimiento|expedici[oó]n|vencimiento|estado|civil|nacionalidad|oficina|registro|seniat|rif|apellidos?|nombres?)\b/i;
+
+function cleanPersonName(str) {
+  if (!str) return null;
+  const cleaned = str
+    .replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned.length < 3 || NOISE_WORDS_REGEX.test(cleaned)) return null;
+  // Title Case limpio
+  return cleaned
+    .split(' ')
+    .filter((w) => w.length > 1)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(' ');
+}
+
+function isPersonNameCandidate(str) {
+  if (!str) return false;
+  const trimmed = str.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (trimmed.length < 4 || trimmed.length > 48) return false;
+  if (/\d/.test(str)) return false;
+  if (NOISE_WORDS_REGEX.test(trimmed)) return false;
+  const words = trimmed.split(' ').filter((w) => w.length >= 2);
+  return words.length >= 1 && words.length <= 4;
+}
+
 function extractLabeledLineValue(lines, labelRegex) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const match = line.match(labelRegex);
     if (match) {
-      const after = line.replace(labelRegex, '').replace(/^[:.\-\s]+/, '').trim();
-      if (after.length >= 2 && !/^(apellidos|nombres|fecha|estado|nacionalidad)/i.test(after)) {
-        return after;
+      const after = line.replace(labelRegex, '').replace(/^[:.\-_\s|]+/, '').trim();
+      const cleanedAfter = cleanPersonName(after);
+      if (cleanedAfter) {
+        return cleanedAfter;
       }
-      if (lines[i + 1] && lines[i + 1].trim().length >= 2) {
-        return lines[i + 1].trim();
+      for (let j = i + 1; j <= Math.min(i + 2, lines.length - 1); j++) {
+        const nextClean = cleanPersonName(lines[j]);
+        if (nextClean) return nextClean;
       }
     }
   }
@@ -174,8 +204,24 @@ export function parseDocumentFields(rawText, fileName = '') {
   }
 
   // 2b. Datos detallados de Cédula de Identidad
-  const nombres = extractLabeledLineValue(lines, /\b(?:nombres?)\b/i);
-  const apellidos = extractLabeledLineValue(lines, /\b(?:apellidos?)\b/i);
+  let nombres = extractLabeledLineValue(lines, /\b(?:n[o0]mbres?|n[o0]m8res?)\b/i);
+  let apellidos = extractLabeledLineValue(lines, /\b(?:apellid[o0]s?|ape[il1]{2}id[o0]s?)\b/i);
+
+  // Fallback posicional si las etiquetas pequeñas de la cédula no fueron leídas por OCR
+  if ((!nombres || !apellidos) && (cedula || /c[eé]dula|identidad|venezolan|saime/i.test(lowerText))) {
+    const candidates = lines
+      .filter((l) => isPersonNameCandidate(l))
+      .map((l) => cleanPersonName(l))
+      .filter(Boolean);
+
+    if (!apellidos && candidates.length >= 1) {
+      apellidos = candidates[0];
+    }
+    if (!nombres && candidates.length >= 2) {
+      const second = candidates.find((c) => c !== apellidos);
+      if (second) nombres = second;
+    }
+  }
 
   let nacionalidad = null;
   if (/\bvenezolan[oa]\b/i.test(text) || (cedula && /^V/i.test(cedula))) {
