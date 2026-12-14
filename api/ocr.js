@@ -19,32 +19,54 @@ export default async function handler(req, res) {
 
     const base64Data = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
 
-    const prompt = `Analiza este documento o foto comercial ("${fileName}") y extrae todos los datos visibles con máxima precisión.
-Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (usa null para campos no presentes en el documento):
+    const prompt = `Eres un experto en digitalización documental e identificación de documentos legales y comerciales en Venezuela y Latinoamérica.
+Analiza cuidadosamente la imagen del documento ("${fileName}").
+
+1. Identifica el tipo de documento ("type"):
+   - "cedula": si es una Cédula de Identidad, DNI o documento de identidad personal.
+   - "rif": si es un Registro de Información Fiscal (RIF / SENIAT) o constancia fiscal.
+   - "acta": si es un Acta Constitutiva, Registro Mercantil o documento notarial/societario.
+   - "pago": si es un comprobante bancario, tarjeta/datos de cuenta, Pago Móvil o factura/contacto de pago.
+
+2. Extrae los datos reales visibles con máxima exactitud (NO inventes datos; usa null si un campo no aparece en la imagen).
+   - Para Cédula de Identidad:
+     * "cedula": número con prefijo (ej. "V-19.482.310" o "E-82.123.456").
+     * "nombres": solo los nombres en formato Title Case (ej. "Carlos Eduardo").
+     * "apellidos": solo los apellidos en formato Title Case (ej. "Mendoza Ríos").
+     * "nacionalidad": "Venezolana" si dice V/Venezolano/a, "Extranjera" si dice E/Extranjero/a, o la nacionalidad visible.
+     * "fechaNacimiento": fecha en formato DD/MM/YYYY.
+     * "estadoCivil": "Soltero", "Soltera", "Casado", "Casada", "Divorciado", "Viudo", etc.
+     * "fechaExpedicion": fecha de expedición en formato DD/MM/YYYY.
+     * "fechaVencimiento": fecha de vencimiento en formato DD/MM/YYYY.
+   - Para RIF / Empresa: "rif" (ej. "J-40891234-5"), "razon" (razón social completa).
+   - Para Acta: "acta" (registro mercantil, tomo, número).
+   - Para Pago / Contacto: "telefono", "correo", "cuenta" (20 dígitos).
+
+Responde ÚNICAMENTE con un JSON válido con esta estructura:
 {
   "type": "cedula" | "rif" | "acta" | "pago",
   "confidence": 98,
-  "rawText": "transcripción completa del texto visible en el documento",
+  "rawText": "transcripción fiel de todo el texto visible en el documento",
   "extractedFields": {
-    "cedula": "ej. V-19.482.310",
-    "nombres": "ej. Carlos Eduardo",
-    "apellidos": "ej. Mendoza Ríos",
-    "nacionalidad": "ej. Venezolana",
-    "fechaNacimiento": "DD/MM/YYYY",
-    "estadoCivil": "Soltero | Casado | Divorciado | Viudo",
-    "fechaExpedicion": "DD/MM/YYYY",
-    "fechaVencimiento": "DD/MM/YYYY",
-    "rif": "ej. J-40891234-5",
-    "razon": "Razón social de la empresa",
-    "acta": "Datos de registro mercantil, tomo, número",
-    "telefono": "ej. +58 414-8291044",
-    "correo": "correo@empresa.com",
-    "cuenta": "20 dígitos formateados"
+    "cedula": null,
+    "nombres": null,
+    "apellidos": null,
+    "nacionalidad": null,
+    "fechaNacimiento": null,
+    "estadoCivil": null,
+    "fechaExpedicion": null,
+    "fechaVencimiento": null,
+    "rif": null,
+    "razon": null,
+    "acta": null,
+    "telefono": null,
+    "correo": null,
+    "cuenta": null
   }
 }`;
 
     const geminiResp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',
       {
         method: 'POST',
         headers: {
@@ -77,6 +99,7 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (usa null pa
       const errText = await geminiResp.text();
       return res.status(502).json({
         error: 'GEMINI_API_ERROR',
+        status: geminiResp.status,
         details: errText,
       });
     }
@@ -85,11 +108,15 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (usa null pa
     const rawCandidate = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
     const parsed = JSON.parse(rawCandidate);
 
-    // Limpiar nulos de extractedFields
     const cleanFields = {};
     if (parsed.extractedFields && typeof parsed.extractedFields === 'object') {
       for (const [k, v] of Object.entries(parsed.extractedFields)) {
-        if (v !== null && v !== undefined && String(v).trim() !== '' && String(v).toLowerCase() !== 'null') {
+        if (
+          v !== null &&
+          v !== undefined &&
+          String(v).trim() !== '' &&
+          String(v).toLowerCase() !== 'null'
+        ) {
           cleanFields[k] = String(v).trim();
         }
       }
@@ -98,7 +125,7 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura exacta (usa null pa
     return res.status(200).json({
       provider: 'gemini-vision',
       type: parsed.type || 'rif',
-      confidence: Number(parsed.confidence) || 97,
+      confidence: Number(parsed.confidence) || 98,
       rawText: parsed.rawText || '',
       extractedFields: cleanFields,
     });
