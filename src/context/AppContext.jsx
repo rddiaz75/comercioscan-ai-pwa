@@ -533,6 +533,27 @@ export function AppProvider({ children }) {
     recordAuditAction('Limpió el lote de documentos del escáner');
   };
 
+  const clearAllActiveExpediente = () => {
+    setState((prev) => ({
+      ...prev,
+      folders: prev.folders.map((f) => {
+        if (f.id !== prev.activeFolderId) return f;
+        const emptyForm = Object.keys(f.formData || {}).reduce((acc, key) => {
+          acc[key] = '';
+          return acc;
+        }, {});
+        return {
+          ...f,
+          formData: emptyForm,
+          documents: [],
+          photos: { fachada: [], interior: [], inventario: [] },
+          updatedAt: 'Ahora',
+        };
+      }),
+    }));
+    recordAuditAction('Limpió todos los campos, documentos y fotos del expediente');
+  };
+
   const addPhotoToActive = (category, photo) => {
     setState((prev) => ({
       ...prev,
@@ -720,6 +741,7 @@ export function AppProvider({ children }) {
         refreshGps,
         addDocumentToActive,
         clearDocumentsFromActive,
+        clearAllActiveExpediente,
         addPhotoToActive,
         removePhotoFromActive,
         updateActiveForm,

@@ -84,7 +84,14 @@ function FormFieldRow({ id, label, value, mono = false, type = 'text', onChange 
 
 export default function StructuredFormPage() {
   const navigate = useNavigate();
-  const { state, activeFolder, updateActiveForm, markFolderPdfReady, isFieldEnabled } = useApp();
+  const {
+    state,
+    activeFolder,
+    updateActiveForm,
+    markFolderPdfReady,
+    clearAllActiveExpediente,
+    isFieldEnabled,
+  } = useApp();
   const customFields = (state.schemaFields || []).filter(
     (f) => f.group === 'custom' && f.enabled !== false
   );
@@ -367,11 +374,22 @@ export default function StructuredFormPage() {
       </details>
 
       {/* Primary Action */}
-      <div className="pt-sm">
+      <div className="pt-sm grid grid-cols-1 sm:grid-cols-3 gap-md">
+        <button
+          type="button"
+          onClick={clearAllActiveExpediente}
+          className="w-full inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-error-container text-on-error-container border border-error/20 font-label text-label-lg hover:opacity-90 transition-opacity"
+        >
+          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+            delete_sweep
+          </span>
+          <span>Limpiar Todo</span>
+        </button>
+
         <button
           type="button"
           onClick={handleSaveAndPdf}
-          className="w-full inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container transition-colors duration-state-change"
+          className="sm:col-span-2 w-full inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container transition-colors duration-state-change"
         >
           <span className="material-symbols-outlined text-title-md" aria-hidden="true">
             picture_as_pdf

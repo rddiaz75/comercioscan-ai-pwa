@@ -55,7 +55,7 @@ export default function ScannerPage() {
   const {
     activeFolder,
     addDocumentToActive,
-    clearDocumentsFromActive,
+    clearAllActiveExpediente,
     updateActiveForm,
     isFieldEnabled,
   } = useApp();
@@ -276,9 +276,9 @@ export default function ScannerPage() {
   };
 
   const handleClearDocs = () => {
-    clearDocumentsFromActive();
+    clearAllActiveExpediente();
     setActiveDocIndex(0);
-    setScanToast('Lote de documentos limpiado.');
+    setScanToast('Se limpiaron todos los campos, documentos y fotos seleccionadas.');
   };
 
   const activeDoc = docs[activeDocIndex];
@@ -579,13 +579,14 @@ export default function ScannerPage() {
                 <button
                   type="button"
                   onClick={handleClearDocs}
-                  disabled={docs.length === 0 || isScanning}
+                  disabled={isScanning}
+                  title="Borra todos los campos llenos, documentos y fotos"
                   className="inline-flex items-center justify-center gap-xs px-md py-md rounded bg-error-container text-on-error-container border border-error/20 font-label text-label-md hover:opacity-90 disabled:opacity-40 transition-opacity"
                 >
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     delete_sweep
                   </span>
-                  <span>Limpiar</span>
+                  <span>Limpiar Todo</span>
                 </button>
               </div>
 

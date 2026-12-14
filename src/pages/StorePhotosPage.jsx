@@ -35,7 +35,13 @@ const PHOTO_CATEGORIES = {
 
 export default function StorePhotosPage() {
   const navigate = useNavigate();
-  const { state, activeFolder, addPhotoToActive, removePhotoFromActive } = useApp();
+  const {
+    state,
+    activeFolder,
+    addPhotoToActive,
+    removePhotoFromActive,
+    clearAllActiveExpediente,
+  } = useApp();
   const [activeCat, setActiveCat] = useState('fachada');
 
   const config = PHOTO_CATEGORIES[activeCat];
@@ -268,7 +274,18 @@ export default function StorePhotosPage() {
       </div>
 
       {/* Primary Action */}
-      <div className="pt-sm grid grid-cols-1 sm:grid-cols-2 gap-md">
+      <div className="pt-sm grid grid-cols-1 sm:grid-cols-3 gap-md">
+        <button
+          type="button"
+          onClick={clearAllActiveExpediente}
+          className="w-full inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-error-container text-on-error-container border border-error/20 font-label text-label-lg hover:opacity-90 transition-opacity"
+        >
+          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+            delete_sweep
+          </span>
+          <span>Limpiar Todo</span>
+        </button>
+
         <button
           type="button"
           onClick={() => navigate('/formulario')}
