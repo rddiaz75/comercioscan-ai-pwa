@@ -156,6 +156,48 @@ export async function processPdfFile(file, onProgress) {
   await page1.render({ canvasContext: ctx, viewport }).promise;
   const previewUrl = canvas.toDataURL('image/png');
 
+  onProgress?.(35);
+
+  // Enviar directamente el PDF a Gemini Vision (como en docuextract-ve) si pesa <= 3MB
+  if (file.size <= 3 * 1024 * 1024) {
+    try {
+      const base64Pdf = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('No se pudo leer el PDF'));
+        reader.readAsDataURL(file);
+      });
+      const resp = await fetch('/api/ocr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64: base64Pdf,
+          mimeType: 'application/pdf',
+          fileName: file.name,
+        }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        onProgress?.(100);
+        const fields = { ...(data.extractedFields || {}) };
+        if (fields.fechaNacimiento && !fields.edad) {
+          const computedAge = calculateAgeFromDate(fields.fechaNacimiento);
+          if (computedAge) fields.edad = computedAge;
+        }
+        return {
+          rawText: data.rawText || '',
+          confidence: data.confidence || 98,
+          previewUrl,
+          pageCount: pdf.numPages,
+          cloudFields: fields,
+          cloudType: data.type || 'rif',
+        };
+      }
+    } catch {
+      // Continuar con extracción local si falla la nube
+    }
+  }
+
   // Extraer texto nativo de hasta 3 páginas
   let extractedText = '';
   const maxPages = Math.min(pdf.numPages, 3);
@@ -169,7 +211,7 @@ export async function processPdfFile(file, onProgress) {
 
   extractedText = extractedText.trim();
 
-  // Si es PDF escaneado (sin texto seleccionable), ejecutar OCR en la nube (con fallback local)
+  // Si es PDF escaneado (sin texto seleccionable), ejecutar OCR en la nube sobre el render
   if (extractedText.length < 25) {
     const ocrResult = await runCloudAiOcr(previewUrl, file.name, (p) => {
       onProgress?.(40 + Math.round(p * 0.6));

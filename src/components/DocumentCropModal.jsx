@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { detectAutoCropInsets } from '../utils/imageCropUtils';
 
 export default function DocumentCropModal({ imageSrc, fileName, onConfirm, onCancel }) {
   const containerRef = useRef(null);
@@ -8,6 +9,22 @@ export default function DocumentCropModal({ imageSrc, fileName, onConfirm, onCan
   const [crop, setCrop] = useState({ left: 6, top: 8, right: 94, bottom: 92 });
   const [rotation, setRotation] = useState(0);
   const [draggingHandle, setDraggingHandle] = useState(null);
+
+  const runAutoDetect = async () => {
+    const insets = await detectAutoCropInsets(imageSrc);
+    if (insets) {
+      setCrop({
+        left: insets.left,
+        top: insets.top,
+        right: Math.max(insets.left + 15, 100 - insets.right),
+        bottom: Math.max(insets.top + 15, 100 - insets.bottom),
+      });
+    }
+  };
+
+  useEffect(() => {
+    runAutoDetect();
+  }, [imageSrc]);
 
   const handlePointerMove = (e) => {
     if (!draggingHandle || !containerRef.current) return;
@@ -84,6 +101,16 @@ export default function DocumentCropModal({ imageSrc, fileName, onConfirm, onCan
             <p className="font-body text-body-sm text-on-surface-variant truncate">{fileName}</p>
           </div>
           <div className="flex items-center gap-xs">
+            <button
+              type="button"
+              onClick={runAutoDetect}
+              className="inline-flex items-center gap-xs px-sm py-xs rounded bg-primary-container border border-primary/30 text-on-primary-container font-label text-label-sm hover:opacity-90"
+            >
+              <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                auto_awesome
+              </span>
+              <span>Auto-bordes</span>
+            </button>
             <button
               type="button"
               onClick={() => setRotation((r) => (r + 90) % 360)}
